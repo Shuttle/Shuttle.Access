@@ -1,11 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
   </ItemGroup>
@@ -28,15 +22,7 @@
   <PropertyGroup>
     <Description>Messages for use in Shuttle.Access implementations.</Description>
     <Version>12.2.1</Version>
-    <Authors>Eben Roux</Authors>
-    <Company>Shuttle</Company>
-    <Copyright>Copyright (c) 2025, Eben Roux</Copyright>
-    <PackageProjectUrl>https://github.com/Shuttle/Shuttle.Access</PackageProjectUrl>
-    <PackageIcon>logo.png</PackageIcon>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <RepositoryUrl>https://github.com/Shuttle/Shuttle.Access.git</RepositoryUrl>
     <PackageTags>iam identity authorization authentication security permissions</PackageTags>
-    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>

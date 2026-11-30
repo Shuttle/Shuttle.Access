@@ -1,9 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <UserSecretsId>0f53a9ee-2e97-449e-814b-d645a3a1d138</UserSecretsId>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
