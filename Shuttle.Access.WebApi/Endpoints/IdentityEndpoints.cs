@@ -421,7 +421,8 @@ public static class IdentityEndpoints
             }
         }
 
-        var identityId = Guid.NewGuid();
+        // the caller may supply the id, so that it may use the same id for its own records of the identity
+        var identityId = message.Id is { } id && id != Guid.Empty ? id : Guid.NewGuid();
         var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : hashingService.Sha256(message.Password);
 
         await messageDispatcher.DispatchAsync(

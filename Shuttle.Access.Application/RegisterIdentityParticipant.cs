@@ -18,7 +18,9 @@ public class RegisterIdentityParticipant(IEventStore eventStore, IIdKeyRepositor
         EventStream stream;
         Identity aggregate;
 
-        if (!await idKeyRepository.ContainsAsync(key, cancellationToken))
+        var existingId = await idKeyRepository.FindAsync(key, cancellationToken);
+
+        if (!existingId.HasValue)
         {
             await idKeyRepository.AddAsync(message.Id, key, cancellationToken);
 
@@ -31,7 +33,9 @@ public class RegisterIdentityParticipant(IEventStore eventStore, IIdKeyRepositor
         }
         else
         {
-            stream = (await eventStore.GetAsync(message.Id, cancellationToken));
+            // the name already belongs to an identity, which is the one that is activated and given the tenants and roles,
+            // rather than an empty stream for the (different) id of the message
+            stream = await eventStore.GetAsync(existingId.Value, cancellationToken);
             aggregate = stream.Get<Identity>();
         }
 
