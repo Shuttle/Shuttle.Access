@@ -17,7 +17,6 @@
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
     <File Path="Directory.Build.props" />
-    <File Path="package.msbuild" />
     <File Path="README.md" />
   </Folder>
   <Project Path="Shuttle.Access.Application/Shuttle.Access.Application.csproj" />

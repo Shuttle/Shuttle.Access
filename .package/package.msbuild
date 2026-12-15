@@ -3,46 +3,48 @@
         <LinuxRuntimeIdentifier>linux-x64</LinuxRuntimeIdentifier>
         <WindowsRuntimeIdentifier>win-x64</WindowsRuntimeIdentifier>
         <Version>$(Version)</Version>
+        <RepositoryRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/..'))</RepositoryRoot>
+        <DeploymentFolder>$(MSBuildProjectDirectory)/deployment</DeploymentFolder>
+        <SqlServerProject>$(RepositoryRoot)/Shuttle.Access.SqlServer/Shuttle.Access.SqlServer.csproj</SqlServerProject>
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../Shuttle.Access.Server/Shuttle.Access.Server.csproj" />
-        <ProjectReference Include="../Shuttle.Access.WebApi/Shuttle.Access.WebApi.csproj" />
-        <DockerFile Include="dockerfile-server">
+        <ProjectReference Include="$(RepositoryRoot)/Shuttle.Access.Server/Shuttle.Access.Server.csproj" />
+        <ProjectReference Include="$(RepositoryRoot)/Shuttle.Access.WebApi/Shuttle.Access.WebApi.csproj" />
+        <DockerFile Include="$(MSBuildProjectDirectory)/dockerfile-server">
             <Name>shuttle/access-server</Name>
         </DockerFile>
-        <DockerFile Include="dockerfile-webapi">
+        <DockerFile Include="$(MSBuildProjectDirectory)/dockerfile-webapi">
             <Name>shuttle/access-webapi</Name>
         </DockerFile>
-        <DockerFile Include="dockerfile-linux-sqlserver-demo">
+        <DockerFile Include="$(MSBuildProjectDirectory)/dockerfile-linux-sqlserver-demo">
             <Name>shuttle/access-sqlserver-linux</Name>
         </DockerFile>
     </ItemGroup>
 
     <Target Name="EfBundle">
+        <Exec Command="dotnet tool restore" WorkingDirectory="$(RepositoryRoot)" />
         <Exec
-            Command="dotnet ef migrations bundle -p ../Shuttle.Access.SqlServer/Shuttle.Access.SqlServer.csproj -r $(LinuxRuntimeIdentifier) --self-contained --output $(MSBuildProjectDirectory)/deployment/shuttle-access-efbundle-linux-x64 --force -- -c Release -f net10.0" />
+            Command="dotnet ef migrations bundle -p &quot;$(SqlServerProject)&quot; -r $(LinuxRuntimeIdentifier) --self-contained --output &quot;$(DeploymentFolder)/shuttle-access-efbundle-$(LinuxRuntimeIdentifier)&quot; --force -- -c Release -f net10.0"
+            WorkingDirectory="$(RepositoryRoot)" />
         <Exec
-            Command="dotnet ef migrations bundle -p ../Shuttle.Access.SqlServer/Shuttle.Access.SqlServer.csproj -r $(WindowsRuntimeIdentifier) --self-contained --output $(MSBuildProjectDirectory)/deployment/shuttle-access-efbundle-win-x64.exe --force -- -c Release -f ne10.0" />
+            Command="dotnet ef migrations bundle -p &quot;$(SqlServerProject)&quot; -r $(WindowsRuntimeIdentifier) --self-contained --output &quot;$(DeploymentFolder)/shuttle-access-efbundle-$(WindowsRuntimeIdentifier).exe&quot; --force -- -c Release -f net10.0"
+            WorkingDirectory="$(RepositoryRoot)" />
     </Target>
 
     <Target Name="Package" DependsOnTargets="EfBundle">
         <Error Condition="'$(Version)' == ''" Text="Version property is required. Use /p:Version={version}" />
 
         <Exec
-            Command="dotnet publish %(ProjectReference.Identity) -c Release -f net10.0 -r $(LinuxRuntimeIdentifier) --self-contained false --output $(MSBuildProjectDirectory)/deployment/%(ProjectReference.Filename)" />
-
-        <Copy SourceFiles="%(ProjectReference.ConfigFile)"
-              DestinationFiles="$(MSBuildProjectDirectory)/deployment/%(ProjectReference.Filename)/%(ProjectReference.ConfigFile)"
-              SkipUnchangedFiles="false" />
+            Command="dotnet publish &quot;%(ProjectReference.Identity)&quot; -c Release -f net10.0 -r $(LinuxRuntimeIdentifier) --self-contained false --output &quot;$(DeploymentFolder)/%(ProjectReference.Filename)&quot;" />
 
         <ItemGroup>
-            <AppSettingsFiles Include="$(MSBuildProjectDirectory)/deployment/**/appsettings*.json" />
+            <AppSettingsFiles Include="$(DeploymentFolder)/**/appsettings*.json" />
         </ItemGroup>
 
         <Delete Files="@(AppSettingsFiles)" />
 
         <Exec
-            Command="docker build -t %(DockerFile.Name):latest -t %(DockerFile.Name):$(Version) -f %(DockerFile.Identity) ." />
+            Command="docker build -t %(DockerFile.Name):latest -t %(DockerFile.Name):$(Version) -f &quot;%(DockerFile.Identity)&quot; &quot;$(MSBuildProjectDirectory)&quot;" />
     </Target>
 </Project>

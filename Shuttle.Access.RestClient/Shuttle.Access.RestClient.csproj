@@ -25,7 +25,7 @@
 
   <PropertyGroup>
     <Description>A client used to interact with the restful Shuttle.Access web API.</Description>
-    <Version>12.2.2</Version>
+    <Version>12.2.3</Version>
     <PackageTags>iam identity access restclient client</PackageTags>
   </PropertyGroup>
   

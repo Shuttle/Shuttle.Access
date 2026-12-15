@@ -27,7 +27,7 @@
 
   <PropertyGroup>
     <Description>Authorization middleware for web API endpoints using Shuttle.Access.</Description>
-    <Version>12.2.2</Version>
+    <Version>12.2.3</Version>
     <PackageTags>iam middleware authorization permissions</PackageTags>
   </PropertyGroup>
 
