@@ -12,7 +12,7 @@ using Shuttle.Access.SqlServer;
 using Shuttle.Hopper;
 using Shuttle.Hopper.SqlServer.Subscription;
 using Shuttle.Mediator;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Recall;
 using Shuttle.Recall.SqlServer.EventProcessing;
 using Shuttle.Recall.SqlServer.Storage;
@@ -69,20 +69,16 @@ internal class Program
                         options.ConnectionString = accessConnectionString;
                     })
                     .Services
-                    .AddPipelines(options =>
+                    .AddMiddleware(options =>
                     {
-                        options.PipelineFailed += (eventArgs, _) =>
+                        options.MiddlewareFailed += (eventArgs, _) =>
                         {
-                            Log.Error(eventArgs.Pipeline.Exception?.AllMessages() ?? string.Empty);
-                            return Task.CompletedTask;
-                        };
-
-                        options.PipelineRecursiveException += (eventArgs, _) =>
-                        {
-                            Log.Error(eventArgs.Pipeline.Exception?.AllMessages() ?? string.Empty);
+                            Log.Error(eventArgs.Exception.AllMessages());
                             return Task.CompletedTask;
                         };
                     })
+                    .AddMiddlewareFrom(typeof(Program).Assembly)
+                    .ConfigureMiddleware<InboxMessageMiddleware>(definition => definition.InsertAfter<IReceiveWorkMessageMiddleware, IKeepAliveMiddleware>())
                     .Services
                     .AddHopper(options => configuration.GetSection(HopperOptions.SectionName).Bind(options))
                     .UseConfiguredTransports(configuration)
@@ -119,8 +115,7 @@ internal class Program
                     .Services
                     .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
                     .AddSingleton<IHashingService, HashingService>()
-                    .AddSingleton<IHostedService, ServerHostedService>()
-                    .AddScoped<KeepAliveObserver>();
+                    .AddSingleton<IHostedService, ServerHostedService>();
             })
             .Build()
             .RunAsync();

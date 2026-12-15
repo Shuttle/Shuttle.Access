@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.14" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
     <PackageReference Include="Shuttle.Extensions.Options" Version="21.0.1" />
   </ItemGroup>

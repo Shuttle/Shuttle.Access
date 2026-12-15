@@ -13,7 +13,7 @@ using Shuttle.Access.SqlServer;
 using Shuttle.Hopper;
 using Shuttle.Hopper.SqlServer.Subscription;
 using Shuttle.Mediator;
-using Shuttle.Pipelines;
+using Shuttle.Middleware;
 using Shuttle.Reflection;
 using Shuttle.OAuth;
 using Shuttle.Recall;
@@ -116,19 +116,13 @@ public class Program
                 options.ConnectionString = accessConnectionString;
             })
             .Services
-            // as in `Shuttle.Access.Server`: a failing pipeline (e.g. a projection failing on an event while the event
+            // as in `Shuttle.Access.Server`: a failing middleware (e.g. a projection failing on an event while the event
             // processor runs here) is otherwise only visible as the projection's `FailureCount`/`DeferredUntil`
-            .AddPipelines(options =>
+            .AddMiddleware(options =>
             {
-                options.PipelineFailed += (eventArgs, _) =>
+                options.MiddlewareFailed += (eventArgs, _) =>
                 {
-                    Log.Error(eventArgs.Pipeline.Exception?.AllMessages() ?? string.Empty);
-                    return Task.CompletedTask;
-                };
-
-                options.PipelineRecursiveException += (eventArgs, _) =>
-                {
-                    Log.Error(eventArgs.Pipeline.Exception?.AllMessages() ?? string.Empty);
+                    Log.Error(eventArgs.Exception.AllMessages());
                     return Task.CompletedTask;
                 };
             })

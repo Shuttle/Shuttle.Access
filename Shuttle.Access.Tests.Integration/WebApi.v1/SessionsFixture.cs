@@ -1,8 +1,9 @@
-﻿using System.Net;
+using System.Net;
 using Moq;
 using NUnit.Framework;
 using Shuttle.Access.Application;
 using Shuttle.Access.Query;
+using Shuttle.Mediator;
 
 namespace Shuttle.Access.Tests.Integration.WebApi.v1;
 
@@ -77,7 +78,7 @@ public class SessionsFixture
             ]
         };
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) =>
             {
                 var sessionRequest = (SessionRequest)message;
@@ -115,6 +116,6 @@ public class SessionsFixture
         Assert.That(sessionResponse.Content!.Token, Is.EqualTo(sessionToken));
         Assert.That(sessionResponse.Content.Session!.IdentityName, Is.EqualTo(session.IdentityName));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

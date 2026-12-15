@@ -53,7 +53,7 @@ public class AccessServiceHandlerFixture
         fixture.PrimitiveEventQuery.Verify(m => m.GetMaximumSequenceNumberAsync(It.IsAny<Recall.Query.PrimitiveEvent.Specification>(), It.IsAny<CancellationToken>()), Times.Never);
         fixture.ProjectionQuery.Verify(m => m.HasPendingProjectionsAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
         fixture.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), It.IsAny<Action<TransportMessageBuilder>?>(), It.IsAny<CancellationToken>()), Times.Never);
-        fixture.Mediator.Verify(m => m.SendAsync(It.IsAny<RefreshSession>(), It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<RefreshSession>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -66,7 +66,7 @@ public class AccessServiceHandlerFixture
         await fixture.CreateHandler().HandleAsync(message);
 
         fixture.Bus.Verify(m => m.SendAsync(message, It.IsAny<Action<TransportMessageBuilder>?>(), It.IsAny<CancellationToken>()), Times.Once);
-        fixture.Mediator.Verify(m => m.SendAsync(It.IsAny<RefreshSession>(), It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<RefreshSession>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -78,7 +78,7 @@ public class AccessServiceHandlerFixture
         await fixture.CreateHandler().HandleAsync(new IdentityRoleRemoved { IdentityId = session.IdentityId, RoleId = Guid.NewGuid() });
 
         fixture.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), It.IsAny<Action<TransportMessageBuilder>?>(), It.IsAny<CancellationToken>()), Times.Never);
-        fixture.Mediator.Verify(m => m.SendAsync(It.Is<RefreshSession>(item => item.Id == session.Id), It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.Is<RefreshSession>(item => item.Id == session.Id), It.IsAny<CancellationToken>()), Times.Once);
         fixture.Bus.Verify(m => m.PublishAsync(It.Is<SessionRefreshed>(item => item.Id == session.Id), It.IsAny<Action<TransportMessageBuilder>?>(), It.IsAny<CancellationToken>()), Times.Once);
 
         // the removed role no longer links the identity to its sessions, so they are found by identity

@@ -1,8 +1,9 @@
-﻿using System.Net;
+using System.Net;
 using Moq;
 using NUnit.Framework;
 using Shuttle.Access.Application;
 using Shuttle.Access.Messages.v1;
+using Shuttle.Mediator;
 using RegisterIdentity = Shuttle.Access.Application.RegisterIdentity;
 
 namespace Shuttle.Access.Tests.Integration.WebApi.v1;
@@ -65,7 +66,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<ChangePassword>(), CancellationToken.None)).Verifiable();
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None)).Verifiable();
 
         var response = await factory.GetAccessClient().Identities.ChangePasswordAsync(new()
         {
@@ -77,7 +78,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.True);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -104,7 +105,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory(useMessaging: false);
 
-        factory.Mediator.Setup(m => m.SendAsync(It.Is<Application.RemoveIdentity>(message => message.Id.Equals(id)), It.IsAny<CancellationToken>())).Verifiable();
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.Is<Application.RemoveIdentity>(message => message.Id.Equals(id)), It.IsAny<CancellationToken>())).Verifiable();
 
         var response = await factory.GetAccessClient().Identities.DeleteAsync(id);
 
@@ -150,7 +151,7 @@ public class IdentitiesFixture
         var factory = new FixtureWebApplicationFactory();
 
         factory.Mediator.Setup(m =>
-                m.SendAsync(It.IsAny<GetPasswordResetToken>(), It.IsAny<CancellationToken>()))
+                m.SendAsync<MediatorMiddleware>(It.IsAny<GetPasswordResetToken>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) =>
             {
                 ((GetPasswordResetToken)message).WithPasswordResetToken(token);
@@ -163,7 +164,7 @@ public class IdentitiesFixture
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(response.Content, Is.EqualTo(token));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<GetPasswordResetToken>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<GetPasswordResetToken>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -233,7 +234,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<ResetPassword>(), CancellationToken.None)).Verifiable();
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None)).Verifiable();
 
         var response = await factory.GetAccessClient().Identities.ResetPasswordAsync(new()
         {
@@ -246,7 +247,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.True);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -370,7 +371,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<ChangePassword>(), CancellationToken.None))
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None))
             .Callback<object, CancellationToken>((_, _) => throw new ApplicationException("reason"));
 
         var response = await factory.GetAccessClient().Identities.ChangePasswordAsync(new()
@@ -383,7 +384,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -406,7 +407,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Never);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Never);
         factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
     }
 
@@ -415,7 +416,7 @@ public class IdentitiesFixture
     {
         var factory = new FixtureWebApplicationFactory();
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<GetPasswordResetToken>(), CancellationToken.None))
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<GetPasswordResetToken>(), CancellationToken.None))
             .Callback<object, CancellationToken>((_, _) => throw new ApplicationException("reason"));
 
         var response = await factory.GetAccessClient().Identities.GetPasswordResetTokenAsync(Guid.NewGuid());
@@ -424,7 +425,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<GetPasswordResetToken>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<GetPasswordResetToken>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -434,7 +435,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<ResetPassword>(), CancellationToken.None))
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None))
             .Callback<object, CancellationToken>((_, _) => throw new ApplicationException("reason"));
 
         var response = await factory.GetAccessClient().Identities.ResetPasswordAsync(new()
@@ -448,7 +449,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Once);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Once);
     }
 
     [Test]
@@ -498,7 +499,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
-        factory.Mediator.Verify(m => m.SendAsync(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Never);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Never);
         factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
     }
 
@@ -753,7 +754,7 @@ public class IdentitiesFixture
             }
         ]);
 
-        factory.Mediator.Setup(m => m.SendAsync(It.IsAny<ReviewIdentityRoleRemoval>(), It.IsAny<CancellationToken>()))
+        factory.Mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ReviewIdentityRoleRemoval>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) => ((ReviewIdentityRoleRemoval)message).LastAdministrator());
 
         var response = await factory.GetAccessClient().Identities.SetRoleStatusAsync(Guid.NewGuid(), roleId, new()

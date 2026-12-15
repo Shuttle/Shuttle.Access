@@ -14,7 +14,7 @@ public class ConfigureApplicationHandler(ILogger<ConfigureApplicationHandler> lo
     {
         Guard.AgainstNull(context);
 
-        var transportMessage = Guard.AgainstNull(context.State.GetTransportMessage());
+        var transportMessage = Guard.AgainstNull(context.MiddlewareContext.GetTransportMessage());
 
         if (transportMessage.SentAt < (DateTimeOffset.UtcNow - TimeSpan.FromSeconds(30)))
         {

@@ -6,12 +6,12 @@
 
   <ItemGroup>
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
-    <PackageReference Include="Shuttle.Mediator" Version="21.0.2" />
-    <PackageReference Include="Shuttle.Hopper" Version="22.1.1" />
-    <PackageReference Include="Shuttle.Recall" Version="23.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="23.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="23.1.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageReference Include="Shuttle.Mediator" Version="22.0.0" />
+    <PackageReference Include="Shuttle.Hopper" Version="23.2.0" />
+    <PackageReference Include="Shuttle.Recall" Version="24.1.0" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="24.1.0" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="24.1.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

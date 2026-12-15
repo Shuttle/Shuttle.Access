@@ -122,9 +122,9 @@ public class AccessSessionResolverFixture
 
         var mediator = new Mock<IMediator>();
 
-        mediator.Setup(m => m.SendAsync(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
+        mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) => ((SessionRequest)message).Registered(Guid.NewGuid(), registeredSession))
-            .Returns(Task.CompletedTask);
+            .Returns(Task.FromResult(true));
 
         var resolver = GetResolver(new NullSessionCache(), sessionQuery.Object, jwtService.Object, mediator.Object);
 
@@ -133,7 +133,7 @@ public class AccessSessionResolverFixture
         Assert.That(result.IsAuthenticated, Is.True);
         Assert.That(result.Session, Is.SameAs(registeredSession));
 
-        mediator.Verify(m => m.SendAsync(It.Is<SessionRequest>(r => r.IdentityName == identityName && r.RequestType == SessionRequestType.Direct), It.IsAny<CancellationToken>()), Times.Once);
+        mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.Is<SessionRequest>(r => r.IdentityName == identityName && r.RequestType == SessionRequestType.Direct), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]
@@ -152,9 +152,9 @@ public class AccessSessionResolverFixture
 
         var mediator = new Mock<IMediator>();
 
-        mediator.Setup(m => m.SendAsync(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
+        mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) => ((SessionRequest)message).UnknownIdentity())
-            .Returns(Task.CompletedTask);
+            .Returns(Task.FromResult(true));
 
         var resolver = GetResolver(new NullSessionCache(), sessionQuery.Object, jwtService.Object, mediator.Object);
 

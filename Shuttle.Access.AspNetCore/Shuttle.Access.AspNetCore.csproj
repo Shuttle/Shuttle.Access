@@ -7,7 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
     <PackageReference Include="Shuttle.Extensions.Options" Version="21.0.1" />
-    <PackageReference Include="Shuttle.Hopper" Version="22.1.1" />
+    <PackageReference Include="Shuttle.Hopper" Version="23.2.0" />
   </ItemGroup>
 
   <ItemGroup>
