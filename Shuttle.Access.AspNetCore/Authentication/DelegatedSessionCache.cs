@@ -1,3 +1,4 @@
+﻿using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 
 namespace Shuttle.Access.AspNetCore;
@@ -10,8 +11,10 @@ namespace Shuttle.Access.AspNetCore;
 ///     has published a session change — see <see cref="HopperBuilderExtensions.AddAccessSessionCacheInvalidation" />.
 ///     The expiry here is only a safety net for a missed message, not the primary invalidation mechanism.
 /// </remarks>
-public class DelegatedSessionCache : IDelegatedSessionCache
+public class DelegatedSessionCache(IOptions<AccessAuthorizationOptions>? accessAuthorizationOptions = null) : IDelegatedSessionCache
 {
+    private readonly TimeSpan _duration = accessAuthorizationOptions?.Value.SessionCacheDuration ?? TimeSpan.FromMinutes(5);
+
     private readonly Dictionary<string, CacheEntry> _entries = new();
     private readonly Lock _lock = new();
 
@@ -44,7 +47,7 @@ public class DelegatedSessionCache : IDelegatedSessionCache
 
         lock (_lock)
         {
-            _entries[authorizationHeader] = new(session);
+            _entries[authorizationHeader] = new(session, DateTimeOffset.UtcNow.Add(_duration));
         }
 
         return session;
@@ -69,9 +72,9 @@ public class DelegatedSessionCache : IDelegatedSessionCache
         }
     }
 
-    private class CacheEntry(Query.Session session)
+    private class CacheEntry(Query.Session session, DateTimeOffset expiryDate)
     {
-        public DateTimeOffset ExpiryDate { get; } = DateTimeOffset.UtcNow.AddMinutes(5);
+        public DateTimeOffset ExpiryDate { get; } = expiryDate;
         public Query.Session Session { get; } = session;
     }
 }

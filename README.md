@@ -56,6 +56,35 @@ Authorization: Bearer {jwt}
 An optional `Shuttle-Access-Tenant-Id` header selects the tenant; when it is absent the configured
 `AccessOptions.SystemTenantId` is used.
 
+### Validating access tokens locally
+
+The resolved session is cached per `Authorization` header, so an identical credential is not sent to Shuttle.Access
+on every request.  With the [authorization server](#authorization-server) enabled, an application can go further and
+validate its access tokens itself:
+
+```c#
+builder.Services.AddAccessAuthorization(options =>
+{
+    options.BaseAddress = "https://access.example.com";
+    options.TokenValidation = AccessTokenValidation.Local; // Delegated (default) | Local
+});
+
+// alongside the application's Hopper configuration
+hopperBuilder.AddAccessSessionCacheInvalidation();
+```
+
+- A bearer token of the authorization server is validated in-process (signature, issuer, lifetime and the
+  `shuttle-access` audience) against `{BaseAddress}/.well-known/openid-configuration` and its key set, which are cached
+  and re-fetched when the server rotates its keys.  An invalid token never reaches Shuttle.Access.
+- The session, with its permissions, is fetched from `GET /v1/sessions/self` once per session id (`sid`) and cached,
+  so renewed tokens of the same session need no call either: Shuttle.Access is called once per session, not per
+  request.
+- `AddAccessSessionCacheInvalidation()` keeps that cache correct: `SessionRefreshed` (e.g. a role's permissions
+  changed) reloads the session, and `SessionDeleted` / `AllSessionsDeleted` refuse the session's tokens at once, even
+  though they have not expired.  Without the subscription a change is noticed when the cache entry expires
+  (`SessionCacheDuration`).
+- Session tokens (`Shuttle.Access token=...`) and tokens of other issuers are still delegated.
+
 ## Calling Shuttle.Access as yourself
 
 Securing endpoints answers "who is calling me?".  A separate question — "who am *I*, and what may I do?" — is what
@@ -490,6 +519,11 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | --- | --- | --- | --- |
 | `BaseAddress` | every app except `Shuttle.Access.WebApi` | *(empty)* | Address of the `Shuttle.Access.WebApi` deployment that resolves the caller's session |
 | `Realm` | every app | `API` | Realm reported on a `401` challenge |
+| `TokenValidation` | every app except `Shuttle.Access.WebApi` | `Delegated` | `Local` validates the authorization server's access tokens in-process (see [Validating access tokens locally](#validating-access-tokens-locally)) |
+| `Audience` | every app except `Shuttle.Access.WebApi` | `shuttle-access` | Audience a locally validated access token has to carry |
+| `RequireHttpsMetadata` | every app except `Shuttle.Access.WebApi` | `true` | Whether the discovery document and key set have to be retrieved over `https` (switch off for local development only) |
+| `SessionCacheDuration` | every app except `Shuttle.Access.WebApi` | `00:05:00` | How long a resolved session is cached; evicted earlier on a published session change |
+| `RevokedSessionRetention` | every app except `Shuttle.Access.WebApi` | `01:00:00` | How long the tokens of a deleted session keep being refused (at least the access token lifetime) |
 | `InsecureModeEnabled` | `Shuttle.Access.WebApi` only | `false` | Logs the header and payload (never the signature) of received JWTs for diagnostics; it does **not** bypass validation.  Never enable in production, since payloads may contain personal data |
 | `Issuers` | `Shuttle.Access.WebApi` only | `[]` | Accepted JWT issuers — see [JSON Web Tokens](https://www.pendel.co.za/shuttle-access/json-web-tokens.html) |
 

@@ -1,9 +1,9 @@
-namespace Shuttle.Access.AspNetCore;
+﻿namespace Shuttle.Access.AspNetCore;
 
 /// <summary>
 ///     Caches the session resolved by <see cref="DelegatedSessionResolver" />, keyed by the raw `Authorization`
-///     header presented by the caller, so that an identical credential does not require a fresh round trip to the
-///     Shuttle.Access web API on every request.
+///     header presented by the caller (or, by <see cref="LocalSessionResolver" />, by the session id), so that an
+///     identical credential does not require a fresh round trip to the Shuttle.Access web API on every request.
 /// </summary>
 public interface IDelegatedSessionCache
 {

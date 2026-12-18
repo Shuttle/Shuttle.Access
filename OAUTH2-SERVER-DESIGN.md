@@ -607,7 +607,7 @@ with the `shuttle-portal` client for interactive testing.
 | 2. Clients (**done**) | `Client` aggregate, events, projection, query, endpoints, contracts, Portal client screens, seeding | Clients manageable end-to-end in both consistency modes |
 | 3. Machine-to-machine (**done**) | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
 | 4. Interactive (**done**) | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |
-| 5. Resource servers | `Local` validation mode with event-driven revocation; `AccessSessionResolver` `sid` resolution | Load test shows no per-request call to Access in `Local` mode |
+| 5. Resource servers (**done**) | `Local` validation mode with event-driven revocation; `AccessSessionResolver` `sid` resolution | Load test shows no per-request call to Access in `Local` mode |
 | 6. Production readiness | Key Vault certificates + rotation runbook, Data Protection key ring, conformance suite, Pendel documentation | Conformance profiles passed on staging |
 
 ### Phase 4 as implemented
@@ -635,6 +635,20 @@ The phase follows §9, §10 and §12, with these differences:
   `ServerConfiguration.AuthorizationServerIssuer`. The Portal keeps the legacy sign-in while the server is disabled.
 - **Development seed:** `shuttle-portal` (public, `authorization_code` + `refresh_token`, redirect URI
   `http://localhost:3005/signin-callback`) in `appsettings.Development.json`.
+
+### Phase 5 as implemented
+
+- `AccessAuthorizationOptions.TokenValidation = Local` selects `LocalSessionResolver`. It validates tokens through
+  `IAccessTokenValidator` (`ConfigurationManager<OpenIdConnectConfiguration>` + `JsonWebTokenHandler`, refreshing the
+  key set on an unknown key) and caches the session in `IDelegatedSessionCache` under `sid:{sid}`.
+- `IRevokedSessionStore` records `SessionDeleted` sessions (and the time of `AllSessionsDeleted`) for
+  `RevokedSessionRetention`; `SessionCacheInvalidationHandler` feeds it.
+- Credentials that are not the server's bearer tokens fall back to `DelegatedSessionResolver`.
+- `sid` resolution in `AccessSessionResolver` was already delivered in phase 4.
+- The exit criterion is covered by `LocalTokenValidationFixture` (101 requests over two tokens of one session make one
+  call to `GET /v1/sessions/self`) rather than a load test.
+- `Shuttle.Access.AspNetCore` now references `Microsoft.IdentityModel.Protocols.OpenIdConnect` and
+  `Microsoft.IdentityModel.JsonWebTokens` 8.25.0, and pins `Microsoft.Bcl.Cryptography` 10.0.16.
 
 ### Version impact (suggested, not applied)
 

@@ -25,7 +25,7 @@ public class ClientCredentialsFixture
     private static readonly Guid IdentityId = Guid.NewGuid();
     private const string IdentityName = "service-identity";
 
-    private static FixtureWebApplicationFactory GetFactory(Action<SqlServer.Models.Client>? configureClient = null)
+    internal static FixtureWebApplicationFactory GetFactory(Action<SqlServer.Models.Client>? configureClient = null)
     {
         var databaseName = Guid.NewGuid().ToString("N");
 
@@ -103,7 +103,7 @@ public class ClientCredentialsFixture
         return factory;
     }
 
-    private static ClientCredentialsAuthenticationInterceptor GetInterceptor(FixtureWebApplicationFactory factory, string clientSecret = ClientSecret)
+    internal static ClientCredentialsAuthenticationInterceptor GetInterceptor(FixtureWebApplicationFactory factory, string clientSecret = ClientSecret)
     {
         var httpClientFactory = new Mock<IHttpClientFactory>();
 
