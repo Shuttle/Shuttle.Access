@@ -88,8 +88,25 @@ if (response is { IsSuccessStatusCode: true, Content: not null } &&
 ```
 
 Every `IAccessClient` endpoint is available and each is authorized against the permissions assigned to *your*
-identity.  Omitting `UseBearerAuthenticationProvider()` / `UsePasswordAuthenticationProvider()` fails the host at
-startup rather than on the first outbound call.
+identity.  Omitting an authentication provider (`UseBearerAuthenticationProvider()`,
+`UseClientCredentialsAuthenticationProvider()` or `UsePasswordAuthenticationProvider()`) fails the host at startup
+rather than on the first outbound call.
+
+When the [authorization server](#authorization-server) is enabled, an application can authenticate as a registered
+confidential client with the `client_credentials` grant instead of an identity name and password; the token is cached
+and renewed before it expires:
+
+```c#
+builder.Services
+    .AddAccessClient(options =>
+    {
+        options.BaseAddress = "https://access.example.com";
+    })
+    .UseClientCredentialsAuthenticationProvider(options =>
+    {
+        builder.Configuration.GetSection(ClientCredentialsAuthenticationInterceptorOptions.SectionName).Bind(options);
+    });
+```
 
 ### Console applications
 
@@ -294,6 +311,36 @@ Requests are checked against these rules before they are dispatched and are refu
 broken while a message is processed asynchronously would otherwise go unreported.  `ClientRegistration:SeedClients` are
 registered, with their redirect URIs, when the application is configured, if their client id is not yet registered.
 
+## Authorization server
+
+With `Shuttle:Access:AuthorizationServer:Enabled` the web API is also an OAuth2 / OpenID Connect authorization server
+([OpenIddict](https://documentation.openiddict.com/)).  It serves:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /.well-known/openid-configuration` | Discovery document |
+| `GET /.well-known/jwks` | JSON Web Key Set used to validate the access tokens |
+| `POST /connect/token` | Token endpoint; the `client_credentials` grant is supported |
+| `POST /connect/introspect` | Token introspection, for confidential clients |
+| `POST /connect/revoke` | Token revocation |
+
+Clients are read from `access.ClientApplication`, which the client projection keeps in step with the `Client`
+aggregate; only an active client with at least one grant type is allowed anything.  A `client_credentials` token acts as
+the client's identity: its session is registered (or renewed) as for any other sign-in, so its permissions are those of
+the identity's roles.  Request the `access` scope to obtain a token for Shuttle.Access (audience `shuttle-access`):
+
+``` http
+POST /connect/token
+Authorization: Basic {base64(client_id:client_secret)}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=access
+```
+
+The web API validates its own tokens in-process, so `Authorization: Bearer {access_token}` works on every endpoint
+and, unchanged, in every application secured by `Shuttle.Access.AspNetCore`.  Expired and revoked tokens and
+authorizations are pruned periodically.
+
 ## Consistency
 
 Shuttle.Access is event-sourced (`Shuttle.Recall`): every mutation is appended to an event store, and the `Identity`,
@@ -424,6 +471,31 @@ Each entry in `Issuers` additionally accepts:
 | `RequireAudience` | `true` | At least one entry in `Audiences` is required, so that a token the issuer minted for another application is never accepted.  Startup fails for an issuer without `Audiences` unless this is explicitly `false` |
 | `JwksRefreshMinimumInterval` | `00:05:00` | A token signed with a key missing from the cached key set (e.g. after the issuer rotated its keys) triggers a re-fetch of `JwksUri`, at most once per this interval |
 
+### `Shuttle:Access:AuthorizationServer` — `Shuttle.Access.WebApi`
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Enables the [authorization server](#authorization-server) |
+| `Issuer` | *(empty)* | Absolute issuer URI (e.g. `https://access.example.com/`); `https` unless `Development:AllowHttp` |
+| `AccessTokenLifetime` | `00:10:00` | Lifetime of issued access tokens; at most one hour outside development |
+| `SigningCertificates` | `[]` | Certificates that sign tokens; the first is used, the others are published for rotation |
+| `EncryptionCertificates` | `[]` | Certificates that encrypt tokens other than access tokens (which are signed JWTs) |
+| `PruneInterval` | `01:00:00` | How often expired and revoked tokens and authorizations are pruned; `00:00:00` disables pruning |
+| `PruneAfter` | `14.00:00:00` | Minimum age of a token or authorization before it is pruned |
+
+Each certificate is either a PKCS#12 file (`Path`, `Password`) or a certificate in a store (`Thumbprint`, with
+`StoreName` = `My` and `StoreLocation` = `CurrentUser` by default).  At least one signing and one encryption certificate
+is required unless a development key option below is used.
+
+`Development` (refused in production, and each setting needs `Development:Enabled`):
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Allows the development settings below |
+| `AllowHttp` | `false` | Allows an `http` issuer and requests over `http` |
+| `UseDevelopmentCertificates` | `false` | Uses OpenIddict's self-signed development certificates (persisted in the user's certificate store) |
+| `UseEphemeralKeys` | `false` | Uses in-memory keys, so tokens do not survive a restart (tests) |
+
 ### `Shuttle:Access:Server` — `Shuttle.Access.Server`
 
 | Property | Default | Description |
@@ -453,6 +525,16 @@ Each entry in `Issuers` additionally accepts:
 | `IdentityName` | *(empty)* | Identity used to authenticate this application as itself |
 | `Password` | *(empty)* | Password for `IdentityName` |
 | `TenantId` | *(none)* | Tenant to authenticate against, if not the system tenant |
+
+#### `Shuttle:Access:Client:ClientCredentialsAuthenticationInterceptor`
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `ClientId` | *(empty)* | Client id of a confidential client with the `client_credentials` grant type |
+| `ClientSecret` | *(empty)* | Secret of the client |
+| `Scope` | `access` | Scope(s) requested, separated by spaces |
+| `TenantId` | *(none)* | Tenant to authenticate against, if not the system tenant |
+| `TokenEndpoint` | *(empty)* | Token endpoint; read from `{BaseAddress}/.well-known/openid-configuration` when empty |
 
 ### `Shuttle:Recall:EventProcessing:ImmediateConsistency` — consistency toggle
 

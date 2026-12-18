@@ -1,10 +1,15 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Shuttle.Access.SqlServer;
 
 public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbContext(options)
 {
+    public DbSet<OpenIddictEntityFrameworkCoreApplication<Guid>> ClientApplications { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreAuthorization<Guid>> ClientAuthorizations { get; set; } = null!;
     public DbSet<Models.Client> Clients { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreScope<Guid>> ClientScopes { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreToken<Guid>> ClientTokens { get; set; } = null!;
     public DbSet<Models.Identity> Identities { get; set; } = null!;
     public DbSet<Models.OAuthGrant> OAuthGrants { get; set; } = null!;
     public DbSet<Models.IdentityAlternateName> IdentityAlternateNames { get; set; } = null!;
@@ -20,6 +25,14 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // the authorization server's (OpenIddict) entities, in the `access` schema
+        modelBuilder.UseOpenIddict<Guid>();
+
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreApplication<Guid>>().ToTable("ClientApplication", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreAuthorization<Guid>>().ToTable("ClientAuthorization", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreScope<Guid>>().ToTable("ClientScope", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreToken<Guid>>().ToTable("ClientToken", "access");
+
         modelBuilder.Entity<Models.Identity>()
             .HasMany(p => p.IdentityAlternateNames)
             .WithOne(f => f.Identity);

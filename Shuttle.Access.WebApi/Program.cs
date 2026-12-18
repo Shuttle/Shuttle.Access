@@ -229,7 +229,8 @@ public class Program
                 configuration.GetSection(OAuthOptions.SectionName).Bind(builder.Options);
 
                 builder.UseSqlServerOAuthGrantRepository();
-            });
+            })
+            .AddAccessAuthorizationServer(configuration);
 
         var app = webApplicationBuilder.Build();
 
@@ -241,6 +242,10 @@ public class Program
         app.UseCors();
         app.UseRateLimiter();
 
+        // the authorization server (OpenIddict) handles its own endpoints (discovery, JSON Web Key Set, introspection,
+        // revocation, and the validation of token requests) in the authentication middleware
+        app.UseAuthentication();
+
         app.MapOpenApi().WithDocumentPerVersion();
         app.MapScalarApiReference(options =>
         {
@@ -251,6 +256,11 @@ public class Program
         });
 
         app.UseAccessAuthorization();
+
+        if (app.Services.GetRequiredService<IOptions<AuthorizationServerOptions>>().Value.Enabled)
+        {
+            app.MapConnectEndpoints();
+        }
 
         app
             .MapClientEndpoints(versionSet)

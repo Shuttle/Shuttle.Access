@@ -10,8 +10,9 @@ using Shuttle.Recall;
 namespace Shuttle.Access.EventProcessing.v1.EventHandlers;
 
 /// <summary>
-///     Projects the <see cref="Client" /> aggregate into `access.Client`.  The secret hash is projected so that the
-///     authorization server can verify client secrets; it is never returned by the client query.
+///     Projects the <see cref="Client" /> aggregate into `access.Client` and into the authorization server's (OpenIddict)
+///     application, `access.ClientApplication`.  The secret hash is projected so that the authorization server can
+///     verify client secrets; it is never returned by the client query.
 /// </summary>
 public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext accessDbContext, IBus bus)
     :
@@ -96,7 +97,7 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
             return;
         }
 
-        accessDbContext.Clients.Add(new()
+        var model = new SqlServer.Models.Client
         {
             Id = context.PrimitiveEvent.Id,
             ClientId = context.Event.ClientId,
@@ -105,7 +106,11 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
             ApplicationType = (int)context.Event.ApplicationType,
             ConsentType = (int)context.Event.ConsentType,
             Status = (int)ClientStatus.Active
-        });
+        };
+
+        accessDbContext.Clients.Add(model);
+
+        await ProjectApplicationAsync(model, cancellationToken);
 
         await accessDbContext.SaveChangesAsync(cancellationToken);
 
@@ -128,6 +133,11 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
         {
             return;
         }
+
+        // the client's tokens and authorizations go with it, so that the client id may be registered again
+        await accessDbContext.ClientTokens.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+        await accessDbContext.ClientAuthorizations.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+        await accessDbContext.ClientApplications.Where(item => item.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
 
         accessDbContext.Clients.Remove(model);
 
@@ -203,8 +213,24 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
 
         update(model);
 
+        await ProjectApplicationAsync(model, cancellationToken);
+
         await accessDbContext.SaveChangesAsync(cancellationToken);
 
         return model;
+    }
+
+    private async Task ProjectApplicationAsync(SqlServer.Models.Client model, CancellationToken cancellationToken)
+    {
+        var application = await accessDbContext.ClientApplications.FirstOrDefaultAsync(item => item.Id == model.Id, cancellationToken);
+
+        if (application == null)
+        {
+            application = new();
+
+            accessDbContext.ClientApplications.Add(application);
+        }
+
+        model.ApplyTo(application);
     }
 }

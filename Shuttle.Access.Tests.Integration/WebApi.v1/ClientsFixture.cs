@@ -160,7 +160,7 @@ public class ClientsFixture
 
         Assert.That((await clients.AddRedirectUriAsync(client.Id, new() { Uri = "https://app.example.com/other" })).StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
         Assert.That((await clients.AddRedirectUriAsync(client.Id, new() { Uri = "https://app.example.com/callback" })).StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        Assert.That((await clients.AddRedirectUriAsync(client.Id, new() { Uri = "http://app.example.com/callback" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That((await clients.AddRedirectUriAsync(client.Id, new() { Uri = "https://app.example.com/callback#fragment" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         Assert.That((await clients.AddPostLogoutRedirectUriAsync(client.Id, new() { Uri = "https://app.example.com/callback" })).StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
 
         Assert.That((await clients.RemoveRedirectUriAsync(client.Id, "https://app.example.com/callback")).StatusCode, Is.EqualTo(HttpStatusCode.Accepted));

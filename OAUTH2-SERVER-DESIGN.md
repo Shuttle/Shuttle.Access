@@ -211,8 +211,14 @@ Quartz integration.
   `access.ClientToken`.
 - An `OpenIddict_Migration` is added alongside the existing migrations.
 - The **source of truth for clients is the event store** (`Client` aggregate, §7). `access.ClientApplication` is a
-  projection written by `ClientHandler` through `IOpenIddictApplicationStore<…>`. The low-level store is used, not the
-  manager, so secrets that have already been hashed are written verbatim.
+  projection that `ClientHandler` writes directly through `AccessDbContext` (`ClientApplicationExtensions.ApplyTo`), so
+  secrets that have already been hashed are written verbatim (base64 of the `IHashingService` hash) and the row shares
+  the client's `Id`. Removing a client deletes its tokens, authorizations and application row.
+- `AccessApplicationManager<>` replaces OpenIddict's application manager: it verifies secrets with
+  `IHashingService.VerifyPassword` and refuses a secret past its `secret_expires_at` property.
+- Permissions are derived from the client: none unless it is `Active` with at least one grant type; then the token and
+  revocation endpoints, introspection for confidential clients, the grant types, `rst:code`/authorization/end-session
+  for `authorization_code` (with PKCE required) and `scp:` for each allowed scope.
 - Authorizations and tokens are high-churn operational data and are **not** event-sourced.
 - `SqlServerOAuthGrantRepository` (`IOAuthGrantRepository`) replaces `UseInMemoryOAuthGrantRepository()`:
   - grants go to the `access.OAuthGrant` table with a 10-minute expiry;
@@ -243,8 +249,9 @@ Implemented as designed, with these differences:
 - The rules live in `Client.GetConfigurationErrors`, which the endpoints call before dispatching, so a broken rule is
   a `400` even under eventual consistency; the aggregate applies the same check.
 - `ClientHandler` projects into Shuttle.Access's own `access.Client` table (collections as JSON columns, secret hash
-  included but never returned by `IClientQuery`). Phase 3 backs OpenIddict's application store with this projection
-  (a custom `IOpenIddictApplicationStore`), rather than having the projection write into OpenIddict's tables.
+  included but never returned by `IClientQuery`), and also into OpenIddict's `access.ClientApplication` (§6). A
+  custom `IOpenIddictApplicationStore` over `access.Client` was considered, but OpenIddict's EF Core token and
+  authorization stores require their own application entities, so the projection writes those instead.
 - `http` redirect URIs and seed clients come from `Shuttle:Access:ClientRegistration` (`AllowHttpRedirectUris`,
   `SeedClients`) in `AccessOptions`, since `ConfigureApplicationParticipant` seeds them; `AuthorizationServerOptions`
   (phase 3) does not carry them. The production check refuses both `http` redirect URIs and fixed seed secrets.
@@ -446,10 +453,13 @@ the active tenant and is validated against the session's tenants. No tenant pick
     is how "delete session" becomes "log out everywhere";
   - renew the session expiry;
   - re-issue the principal with up-to-date `name`.
-- **`client_credentials`:**
-  - load the client and its `IdentityId`, then check that identity;
-  - register or renew its session with `WithApplication(clientId)`;
-  - issue a principal with `sub = identityId`, `name`, `sid` and the scopes requested ∩ allowed;
+- **`client_credentials`** (implemented in phase 3):
+  - OpenIddict has already authenticated the client (secret, expiry) and checked its grant type and scope permissions;
+  - load the client (`Active`, with an `IdentityId`) and its identity;
+  - register or renew the identity's session through `SessionRequest(...).UseDirect()`, so the usual eligibility rules
+    (e.g. activation) apply;
+  - issue a principal with `sub = identityId`, `name`, `sid` and the requested scopes; the `access` scope adds the
+    `shuttle-access` resource (audience);
   - no refresh token.
 
 ### `/connect/userinfo`
@@ -478,7 +488,8 @@ server uses delegated mode or listens for `SessionDeleted` (§11).
 - A `Bearer` token whose `iss` equals the configured issuer is validated in-process by OpenIddict validation
   (`UseLocalServer`), with no JWKS HTTP round trip.
 - `aud` must contain `shuttle-access`.
-- The session is resolved by `sid` (`Session.Specification().AddId(...)`) and falls back to the identity name.
+- The session is resolved by the identity name, through the same path as external issuers (phase 3); resolution by
+  `sid` follows in phase 5.
 - External issuers keep going through `JwtService`, which gets the following hardening:
   - `ConfigurationManager<OpenIdConnectConfiguration>` per issuer (`Microsoft.IdentityModel.Protocols.OpenIdConnect`)
     with `RefreshOnIssuerKeyNotFound = true`, so issuer key rotation no longer breaks sign-in until the cache expires;
@@ -519,9 +530,9 @@ builder.Services
     });
 ```
 
-- The options are `ClientId`, `ClientSecret` or `ClientCertificate` (`private_key_jwt`), `Scope` (default `access`),
-  `TenantId?` and `RenewToleranceTimeSpan`.
-- The token endpoint comes from discovery.
+- The options are `ClientId`, `ClientSecret`, `Scope` (default `access`), `TenantId?` and an optional `TokenEndpoint`;
+  renewal uses `AccessClientOptions.RenewToleranceTimeSpan`. `ClientCertificate` (`private_key_jwt`) is deferred.
+- The token endpoint comes from discovery unless `TokenEndpoint` is set.
 - The token is cached and renewed under a `SemaphoreSlim`, as `PasswordAuthenticationInterceptor` already does.
 - `PasswordAuthenticationInterceptor` is marked `[Obsolete]` once client credentials ship.
 
@@ -594,7 +605,7 @@ with the `shuttle-portal` client for interactive testing.
 | --- | --- | --- |
 | 1. Hardening (**done**) | Password hashing on `IHashingService` (self-describing hash, no new events) + rehash-on-login; `GeneratedPassword` removal; activation checks; rate limit + lockout; CORS; default-admin check; SQL OAuth grant repository; `JwtService` fixes | All existing tests green; new fixtures green |
 | 2. Clients (**done**) | `Client` aggregate, events, projection, query, endpoints, contracts, Portal client screens, seeding | Clients manageable end-to-end in both consistency modes |
-| 3. Machine-to-machine | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
+| 3. Machine-to-machine (**done**) | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
 | 4. Interactive | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |
 | 5. Resource servers | `Local` validation mode with event-driven revocation; `AccessSessionResolver` `sid` resolution | Load test shows no per-request call to Access in `Local` mode |
 | 6. Production readiness | Key Vault certificates + rotation runbook, Data Protection key ring, conformance suite, Pendel documentation | Conformance profiles passed on staging |

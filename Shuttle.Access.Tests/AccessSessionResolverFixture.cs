@@ -33,7 +33,7 @@ public class AccessSessionResolverFixture
 
     private static AccessSessionResolver GetResolver(ISessionCache sessionCache, ISessionQuery sessionQuery, IJwtService? jwtService = null, IMediator? mediator = null)
     {
-        return new(Options.Create(new AccessOptions()), sessionCache, sessionQuery, jwtService ?? new Mock<IJwtService>().Object, mediator ?? new Mock<IMediator>().Object);
+        return new(Options.Create(new AccessOptions()), Options.Create(new AuthorizationServerOptions()), sessionCache, sessionQuery, jwtService ?? new Mock<IJwtService>().Object, mediator ?? new Mock<IMediator>().Object);
     }
 
     [Test]

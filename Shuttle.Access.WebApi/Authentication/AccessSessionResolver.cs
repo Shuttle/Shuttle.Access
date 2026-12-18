@@ -1,4 +1,6 @@
 ﻿using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
@@ -6,19 +8,22 @@ using Shuttle.Access.AspNetCore;
 using Shuttle.Access.Query;
 using Shuttle.Contract;
 using Shuttle.Mediator;
+using OpenIddict.Validation.AspNetCore;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Shuttle.Access.WebApi;
 
 /// <summary>
-///     Resolves the session directly from the credential presented by the caller — a JSON Web Token validated against
-///     the configured <see cref="IssuerOptions" />, or a Shuttle.Access session token.
+///     Resolves the session directly from the credential presented by the caller — an access token issued by this
+///     web API's own authorization server, a JSON Web Token validated against the configured <see cref="IssuerOptions" />,
+///     or a Shuttle.Access session token.
 /// </summary>
 /// <remarks>
 ///     This is the authority, and the only place in the platform where issuers and tokens are validated.  Applications
 ///     that call this web API use the default `DelegatedSessionResolver` instead, which asks this web API who the
 ///     caller is, so that security configuration is not duplicated across deployments.
 /// </remarks>
-public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessionCache sessionCache, ISessionQuery sessionQuery, IJwtService jwtService, IMediator mediator, ILogger<AccessSessionResolver>? logger = null) : ISessionResolver
+public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, IOptions<AuthorizationServerOptions> authorizationServerOptions, ISessionCache sessionCache, ISessionQuery sessionQuery, IJwtService jwtService, IMediator mediator, ILogger<AccessSessionResolver>? logger = null) : ISessionResolver
 {
     public const string BearerScheme = "Bearer ";
     public const string SessionTokenScheme = "Shuttle.Access ";
@@ -26,6 +31,7 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
     public static readonly Regex TokenExpression = new(@"token\s*=\s*(?<token>[0-9a-fA-F-]{36})", RegexOptions.IgnoreCase);
 
     private readonly AccessOptions _accessOptions = Guard.AgainstNull(Guard.AgainstNull(accessOptions).Value);
+    private readonly AuthorizationServerOptions _authorizationServerOptions = Guard.AgainstNull(Guard.AgainstNull(authorizationServerOptions).Value);
     private readonly IJwtService _jwtService = Guard.AgainstNull(jwtService);
     private readonly IMediator _mediator = Guard.AgainstNull(mediator);
     private readonly ILogger<AccessSessionResolver> _logger = logger ?? NullLogger<AccessSessionResolver>.Instance;
@@ -50,7 +56,7 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
 
         if (header.StartsWith(BearerScheme, StringComparison.OrdinalIgnoreCase))
         {
-            return await ResolveBearerAsync(header[BearerScheme.Length..].Trim(), tenantId.Value, cancellationToken);
+            return await ResolveBearerAsync(httpContext, header[BearerScheme.Length..].Trim(), tenantId.Value, cancellationToken);
         }
 
         if (header.StartsWith(SessionTokenScheme, StringComparison.OrdinalIgnoreCase))
@@ -63,7 +69,7 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
         return SessionResolutionResult.Failure(Access.Resources.InvalidAuthorizationHeader);
     }
 
-    private async Task<SessionResolutionResult> ResolveBearerAsync(string token, Guid tenantId, CancellationToken cancellationToken)
+    private async Task<SessionResolutionResult> ResolveBearerAsync(HttpContext httpContext, string token, Guid tenantId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
@@ -72,17 +78,39 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
             return SessionResolutionResult.Failure(Access.Resources.InvalidAuthorizationHeader);
         }
 
-        // the signature, issuer, audience and lifetime are validated before any claim is trusted
-        var tokenValidationResult = await _jwtService.ValidateTokenAsync(token);
+        string identityName;
 
-        if (!tokenValidationResult.IsValid)
+        if (IsIssuedByAuthorizationServer(token))
         {
-            AspNetCore.LogMessage.InvalidAuthorizationHeader(_logger, BearerScheme.Trim());
+            // validated in-process by OpenIddict (signature, issuer, lifetime, and an audience of `shuttle-access`)
+            var authenticateResult = await httpContext.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
 
-            return SessionResolutionResult.Failure(tokenValidationResult.Exception?.Message ?? Access.Resources.InvalidAuthorizationHeader);
+            if (!authenticateResult.Succeeded)
+            {
+                AspNetCore.LogMessage.InvalidAuthorizationHeader(_logger, BearerScheme.Trim());
+
+                // OpenIddict reports why the token was rejected (e.g. expired, or without the `shuttle-access` audience)
+                var reason = authenticateResult.Properties?.GetString(OpenIddictValidationAspNetCoreConstants.Properties.ErrorDescription);
+
+                return SessionResolutionResult.Failure(reason ?? authenticateResult.Failure?.Message ?? Access.Resources.InvalidAuthorizationHeader);
+            }
+
+            identityName = authenticateResult.Principal.FindFirst(Claims.Name)?.Value ?? string.Empty;
         }
+        else
+        {
+            // the signature, issuer, audience and lifetime are validated before any claim is trusted
+            var tokenValidationResult = await _jwtService.ValidateTokenAsync(token);
 
-        var identityName = await _jwtService.GetIdentityNameAsync(token);
+            if (!tokenValidationResult.IsValid)
+            {
+                AspNetCore.LogMessage.InvalidAuthorizationHeader(_logger, BearerScheme.Trim());
+
+                return SessionResolutionResult.Failure(tokenValidationResult.Exception?.Message ?? Access.Resources.InvalidAuthorizationHeader);
+            }
+
+            identityName = await _jwtService.GetIdentityNameAsync(token);
+        }
 
         if (string.IsNullOrWhiteSpace(identityName))
         {
@@ -114,6 +142,26 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
         _sessionCache.Add(sessionRequest.Session);
 
         return SessionResolutionResult.Authenticated(sessionRequest.Session, tenantId);
+    }
+
+    private bool IsIssuedByAuthorizationServer(string token)
+    {
+        if (!_authorizationServerOptions.Enabled ||
+            !Uri.TryCreate(_authorizationServerOptions.Issuer, UriKind.Absolute, out var issuer))
+        {
+            return false;
+        }
+
+        try
+        {
+            // only read here to decide which validation applies; nothing in the token is trusted until it is validated
+            return Uri.TryCreate(new JsonWebToken(token).Issuer, UriKind.Absolute, out var tokenIssuer) &&
+                   Uri.Compare(issuer, tokenIssuer, UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private async Task<SessionResolutionResult> ResolveSessionTokenAsync(string value, Guid tenantId, CancellationToken cancellationToken)
