@@ -303,6 +303,43 @@ the `Registered` event and the `Identity` contract is obsolete and ignored, and 
 Older `Registered` events in the event store may still contain a plaintext generated password; identities registered
 that way should have their password reset.
 
+## Multi-factor authentication
+
+A password sign-in can require a second factor: a code from an authenticator app (TOTP, RFC 6238: HMAC-SHA1, 6 digits,
+30-second time steps), or one of the identity's single-use recovery codes.  Sign-ins through an upstream OAuth provider
+are left to that provider's own MFA.
+
+- An identity registers an authenticator for itself: in the Portal (profile drawer → *Authenticator*), through the API
+  below, or at the sign-in when `Mfa:Required` is set.  Registration is confirmed with a first code and returns
+  `Mfa:RecoveryCodeCount` recovery codes, which are shown only once.
+- Once registered, every password sign-in asks for a code.  The interactive sign-in shows `/signin/mfa` after the
+  password; the legacy `POST /v1/sessions` returns `Result` `SecondFactorRequired` until the request carries the code
+  in `OneTimeCode` (with the password).  Where `Mfa:Required` is set and the identity has no authenticator, the
+  interactive sign-in registers one (`/signin/mfa/enrol`) and `POST /v1/sessions` returns
+  `SecondFactorEnrolmentRequired`.
+- A code is accepted once only (its time step is recorded in the identity's event stream), within
+  `Mfa:TimeStepTolerance` time steps of the server's clock.  Wrong codes count towards the same lockout as wrong
+  passwords.
+- The `amr` claim of the ID token is `pwd`, `otp` and `mfa` after an authenticator code, and `pwd` and `mfa` after a
+  recovery code.
+- The shared secret is encrypted with the Data Protection key ring (`AuthorizationServer:DataProtection`) before it is
+  stored in the `AuthenticatorRegistered` event; recovery codes are stored as SHA-256 hashes.  Losing the key ring makes
+  every authenticator unusable (recovery codes still work), so persist and protect it as described under
+  [Production deployment](#production-deployment).
+- The read model only records `AuthenticatorRegisteredAt` (also on the `Identity` contract).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/identities/self/authenticator` | `RegisteredAt` and `RecoveryCodesRemaining` of the caller's authenticator |
+| `POST /v1/identities/self/authenticator/setup` | A new secret: `Secret`, `Uri` (`otpauth://`), `QrCodeSvg` and a `SetupToken` valid for 10 minutes |
+| `POST /v1/identities/self/authenticator` | `{ SetupToken, Code }` registers the authenticator and returns the recovery codes |
+| `POST /v1/identities/self/authenticator/recovery-codes` | `{ Code }` replaces the recovery codes |
+| `DELETE /v1/identities/self/authenticator` | `{ Code }` removes the caller's authenticator |
+| `DELETE /v1/identities/{id}/authenticator` | Removes an identity's authenticator (`access://identities/register`), e.g. when its device and recovery codes are lost |
+
+The self-service endpoints need a session and, except for `GET`, are rate limited with the sign-in policy; changing or
+removing a registered authenticator needs a current code (or a recovery code).
+
 ## Clients
 
 A client is an OAuth2 / OpenID Connect client: a relying party such as the Portal, or a service that calls an API as
@@ -380,6 +417,8 @@ Users sign in on the issuer's own origin, so neither credentials nor the sign-in
 | Page | Purpose |
 | --- | --- |
 | `/signin` | Identity name and password (while `Api:AllowPasswordAuthentication` is set) and a button per configured `Shuttle:OAuth` provider (`/signin/external/{provider}`, returning to `/signin/callback`) |
+| `/signin/mfa` | The authenticator code (or a recovery code) after the password, for an identity with an authenticator — see [Multi-factor authentication](#multi-factor-authentication) |
+| `/signin/mfa/enrol` | Registers an authenticator after the password when `Mfa:Required` is set and the identity has none |
 | `/consent` | Asks for consent for a client registered with the `Explicit` consent type; the answer is remembered as a permanent authorization |
 | `/signout` | Confirms a sign-out requested without an `id_token_hint`, and reports a completed sign-out |
 
@@ -527,6 +566,10 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `PasswordHashIterations` | `210000` | PBKDF2-HMAC-SHA512 iterations for new password hashes (minimum `100000`) — see [Password hashing](#password-hashing) |
 | `SignInMaxFailedAttempts` | `5` | Consecutive failed password sign-ins after which the identity name is locked out |
 | `SignInLockoutDuration` | `00:15:00` | How long an identity name stays locked out |
+| `Mfa:Required` | `false` | Requires a second factor for every password sign-in — see [Multi-factor authentication](#multi-factor-authentication) |
+| `Mfa:Issuer` | `Shuttle Access` | The issuer shown in the authenticator app (no colon) |
+| `Mfa:RecoveryCodeCount` | `10` | Recovery codes issued with an authenticator (1–20) |
+| `Mfa:TimeStepTolerance` | `1` | 30-second time steps before and after the current one whose codes are accepted (0–2) |
 | `ClientRegistration:AllowHttpRedirectUris` | `false` | Accepts `http` redirect URIs for any client — development only; refused in the `Production` environment |
 | `ClientRegistration:SeedClients` | `[]` | Clients registered when the application is configured: `ClientId`, `DisplayName`, `ClientType`, `ApplicationType`, `ConsentType`, `RedirectUris`, `PostLogoutRedirectUris`, `GrantTypes`, `Scopes`, `IdentityName` (registered without a password when missing) and `Secret` (development only; refused in the `Production` environment) — see [Clients](#clients) |
 

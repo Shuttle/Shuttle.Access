@@ -299,4 +299,25 @@
   <data name="SessionEnded" xml:space="preserve">
     <value>The session has ended.</value>
   </data>
+  <data name="AuthenticatorAlreadyRegisteredException" xml:space="preserve">
+    <value>Identity '{0}' already has an authenticator; remove it before registering another.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="AuthenticatorNotRegisteredException" xml:space="preserve">
+    <value>Identity '{0}' has no authenticator.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="AuthenticatorCodeUsedException" xml:space="preserve">
+    <value>The authenticator code has already been used.</value>
+  </data>
+  <data name="RecoveryCodeUnknownException" xml:space="preserve">
+    <value>The recovery code is not valid.</value>
+  </data>
+  <data name="RecoveryCodeHashesException" xml:space="preserve">
+    <value>At least one recovery code hash is required.</value>
+  </data>
+  <data name="IdentityNotFoundException" xml:space="preserve">
+    <value>Could not find an identity with id '{0}'.</value>
+    <comment>{0} = identity id</comment>
+  </data>
 </root>

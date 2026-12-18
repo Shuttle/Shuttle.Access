@@ -14,8 +14,19 @@ public class Identity
     private readonly List<Guid> _tenantIds = [];
     private readonly List<Guid> _roleIds = [];
     private readonly List<string> _alternateNames = [];
+    private readonly List<string> _recoveryCodeHashes = [];
     private byte[]? _passwordHash;
     public bool Activated => DateActivated.HasValue;
+
+    /// <summary>
+    ///     The encrypted shared secret of the identity's authenticator app (see <see cref="IAuthenticatorSecretProtector" />).
+    /// </summary>
+    public string AuthenticatorProtectedSecret { get; private set; } = string.Empty;
+
+    public DateTimeOffset? AuthenticatorRegisteredAt { get; private set; }
+    public bool HasAuthenticator => AuthenticatorRegisteredAt.HasValue;
+    public long LastAuthenticatorTimeStep { get; private set; }
+    public int RecoveryCodesRemaining => _recoveryCodeHashes.Count;
     public IReadOnlyList<string> AlternateNames => _alternateNames.AsReadOnly();
     public DateTimeOffset? DateActivated { get; private set; }
     public string Description { get; private set; } = string.Empty;
@@ -206,6 +217,150 @@ public class Identity
     }
 
     public bool HasPassword => _passwordHash is { Length: > 0 };
+
+    public bool HasRecoveryCode(string recoveryCodeHash)
+    {
+        return _recoveryCodeHashes.Contains(recoveryCodeHash, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public AuthenticatorRegistered RegisterAuthenticator(string protectedSecret, IEnumerable<string> recoveryCodeHashes, DateTimeOffset registeredAt)
+    {
+        Guard.AgainstEmpty(protectedSecret);
+
+        if (HasAuthenticator)
+        {
+            throw new DomainException(string.Format(Resources.AuthenticatorAlreadyRegisteredException, Name));
+        }
+
+        return On(new AuthenticatorRegistered
+        {
+            ProtectedSecret = protectedSecret,
+            RecoveryCodeHashes = GuardRecoveryCodeHashes(recoveryCodeHashes),
+            RegisteredAt = registeredAt
+        });
+    }
+
+    public RecoveryCodesRegistered RegisterRecoveryCodes(IEnumerable<string> recoveryCodeHashes)
+    {
+        GuardAuthenticator();
+
+        return On(new RecoveryCodesRegistered
+        {
+            RecoveryCodeHashes = GuardRecoveryCodeHashes(recoveryCodeHashes)
+        });
+    }
+
+    public AuthenticatorRemoved RemoveAuthenticator(DateTimeOffset removedAt)
+    {
+        GuardAuthenticator();
+
+        return On(new AuthenticatorRemoved
+        {
+            RemovedAt = removedAt
+        });
+    }
+
+    public AuthenticatorUsed UseAuthenticator(long timeStep)
+    {
+        GuardAuthenticator();
+
+        // a code is accepted only once (RFC 6238, section 5.2)
+        if (timeStep <= LastAuthenticatorTimeStep)
+        {
+            throw new DomainException(Resources.AuthenticatorCodeUsedException);
+        }
+
+        return On(new AuthenticatorUsed
+        {
+            TimeStep = timeStep
+        });
+    }
+
+    public RecoveryCodeUsed UseRecoveryCode(string recoveryCodeHash)
+    {
+        GuardAuthenticator();
+
+        if (!HasRecoveryCode(recoveryCodeHash))
+        {
+            throw new DomainException(Resources.RecoveryCodeUnknownException);
+        }
+
+        return On(new RecoveryCodeUsed
+        {
+            RecoveryCodeHash = recoveryCodeHash
+        });
+    }
+
+    private void GuardAuthenticator()
+    {
+        if (!HasAuthenticator)
+        {
+            throw new DomainException(string.Format(Resources.AuthenticatorNotRegisteredException, Name));
+        }
+    }
+
+    private static List<string> GuardRecoveryCodeHashes(IEnumerable<string> recoveryCodeHashes)
+    {
+        var result = Guard.AgainstNull(recoveryCodeHashes).ToList();
+
+        return result.Count == 0 || result.Any(string.IsNullOrWhiteSpace)
+            ? throw new ArgumentException(Resources.RecoveryCodeHashesException)
+            : result;
+    }
+
+    private AuthenticatorRegistered On(AuthenticatorRegistered authenticatorRegistered)
+    {
+        Guard.AgainstNull(authenticatorRegistered);
+
+        AuthenticatorProtectedSecret = authenticatorRegistered.ProtectedSecret;
+        AuthenticatorRegisteredAt = authenticatorRegistered.RegisteredAt;
+        LastAuthenticatorTimeStep = 0;
+
+        _recoveryCodeHashes.Clear();
+        _recoveryCodeHashes.AddRange(authenticatorRegistered.RecoveryCodeHashes);
+
+        return authenticatorRegistered;
+    }
+
+    private AuthenticatorRemoved On(AuthenticatorRemoved authenticatorRemoved)
+    {
+        Guard.AgainstNull(authenticatorRemoved);
+
+        AuthenticatorProtectedSecret = string.Empty;
+        AuthenticatorRegisteredAt = null;
+
+        _recoveryCodeHashes.Clear();
+
+        return authenticatorRemoved;
+    }
+
+    private AuthenticatorUsed On(AuthenticatorUsed authenticatorUsed)
+    {
+        Guard.AgainstNull(authenticatorUsed);
+
+        LastAuthenticatorTimeStep = authenticatorUsed.TimeStep;
+
+        return authenticatorUsed;
+    }
+
+    private RecoveryCodesRegistered On(RecoveryCodesRegistered recoveryCodesRegistered)
+    {
+        Guard.AgainstNull(recoveryCodesRegistered);
+
+        _recoveryCodeHashes.Clear();
+        _recoveryCodeHashes.AddRange(recoveryCodesRegistered.RecoveryCodeHashes);
+
+        return recoveryCodesRegistered;
+    }
+
+    private RecoveryCodeUsed On(RecoveryCodeUsed recoveryCodeUsed)
+    {
+        Guard.AgainstNull(recoveryCodeUsed);
+
+        _recoveryCodeHashes.RemoveAll(item => item.Equals(recoveryCodeUsed.RecoveryCodeHash, StringComparison.OrdinalIgnoreCase));
+
+        return recoveryCodeUsed;
+    }
 
     public PasswordVerificationResult VerifyPassword(IHashingService hashingService, string password)
     {

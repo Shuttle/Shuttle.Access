@@ -9,6 +9,16 @@ public class SessionRequest(string identityName)
     private readonly List<Query.Tenant> _tenants = [];
     private string _password = string.Empty;
 
+    /// <summary>
+    ///     The authenticator code or recovery code supplied with the password.
+    /// </summary>
+    public string OneTimeCode { get; private set; } = string.Empty;
+
+    /// <summary>
+    ///     The second factor that was verified, if any.
+    /// </summary>
+    public SecondFactorType SecondFactor { get; private set; } = SecondFactorType.None;
+
     [MemberNotNullWhen(true, nameof(Session), nameof(SessionToken))]
     public bool HasSession => Session != null;
 
@@ -76,6 +86,38 @@ public class SessionRequest(string identityName)
         }
 
         RequestType = type;
+    }
+
+    public SessionRequest SecondFactorRequired()
+    {
+        Forbidden();
+
+        Result = SessionRequestResult.SecondFactorRequired;
+
+        return this;
+    }
+
+    public SessionRequest SecondFactorEnrolmentRequired()
+    {
+        Forbidden();
+
+        Result = SessionRequestResult.SecondFactorEnrolmentRequired;
+
+        return this;
+    }
+
+    public SessionRequest SecondFactorVerified(SecondFactorType secondFactor)
+    {
+        SecondFactor = secondFactor;
+
+        return this;
+    }
+
+    public SessionRequest WithOneTimeCode(string oneTimeCode)
+    {
+        OneTimeCode = oneTimeCode ?? string.Empty;
+
+        return this;
     }
 
     public SessionRequest UnknownIdentity()

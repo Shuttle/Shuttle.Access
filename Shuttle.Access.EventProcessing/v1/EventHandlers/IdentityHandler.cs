@@ -23,7 +23,9 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
         IEventHandler<NameSet>,
         IEventHandler<DescriptionSet>,
         IEventHandler<AlternateNameAdded>,
-        IEventHandler<AlternateNameRemoved>
+        IEventHandler<AlternateNameRemoved>,
+        IEventHandler<AuthenticatorRegistered>,
+        IEventHandler<AuthenticatorRemoved>
 {
     private readonly AccessDbContext _accessDbContext = Guard.AgainstNull(accessDbContext);
     private readonly IBus _bus = Guard.AgainstNull(bus);
@@ -96,6 +98,35 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             Id = context.PrimitiveEvent.Id,
             Name = context.Event.Name
         }, cancellationToken: cancellationToken);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<AuthenticatorRegistered> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var model = (await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
+            .GuardAgainstRecordNotFound(context.PrimitiveEvent.Id);
+
+        // the secret and the recovery code hashes stay in the event stream; the read model only shows that MFA is on
+        model.AuthenticatorRegisteredAt = context.Event.RegisteredAt;
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        _logger.LogDebug("[AuthenticatorRegistered] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<AuthenticatorRemoved> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var model = (await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
+            .GuardAgainstRecordNotFound(context.PrimitiveEvent.Id);
+
+        model.AuthenticatorRegisteredAt = null;
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        _logger.LogDebug("[AuthenticatorRemoved] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
     }
 
     public async Task HandleAsync(IEventHandlerContext<DescriptionSet> context, CancellationToken cancellationToken = default)

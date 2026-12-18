@@ -3,6 +3,12 @@
 public class Identity
 {
     public List<string> AlternateNames { get; set; } = [];
+
+    /// <summary>
+    ///     When the identity's authenticator app (multi-factor authentication) was registered; null without one.
+    /// </summary>
+    public DateTimeOffset? AuthenticatorRegisteredAt { get; set; }
+
     public DateTimeOffset? DateActivated { get; set; }
     public DateTimeOffset DateRegistered { get; set; }
     public string Description { get; set; } = string.Empty;

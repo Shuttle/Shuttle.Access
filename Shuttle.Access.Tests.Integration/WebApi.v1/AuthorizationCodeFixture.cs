@@ -26,6 +26,7 @@ public partial class AuthorizationCodeFixture
 {
     private const string ClientId = "portal";
     private const string IdentityName = "user@example.com";
+    private const string MfaPassword = "correct-password-with-authenticator";
     private const string Password = "correct-password";
     private const string PostLogoutRedirectUri = "http://localhost:3005/";
     private const string RedirectUri = "http://localhost:3005/signin-callback";
@@ -83,7 +84,7 @@ public partial class AuthorizationCodeFixture
         return client;
     }
 
-    private static FixtureWebApplicationFactory GetFactory(Sessions sessions, Mock<IAuthorizationRevocationService> authorizationRevocationService, ClientConsentType consentType = ClientConsentType.Implicit, ClientType clientType = ClientType.Public, bool requirePkceForConfidentialClients = true)
+    private static FixtureWebApplicationFactory GetFactory(Sessions sessions, Mock<IAuthorizationRevocationService> authorizationRevocationService, ClientConsentType consentType = ClientConsentType.Implicit, ClientType clientType = ClientType.Public, bool requirePkceForConfidentialClients = true, IAuthenticationService? authenticationService = null)
     {
         var databaseName = Guid.NewGuid().ToString("N");
 
@@ -109,6 +110,11 @@ public partial class AuthorizationCodeFixture
 
             // OpenIddict revokes in bulk (`ExecuteUpdate`), which the in-memory provider does not support
             services.Replace(ServiceDescriptor.Singleton(authorizationRevocationService.Object));
+
+            if (authenticationService != null)
+            {
+                services.Replace(ServiceDescriptor.Scoped(_ => authenticationService));
+            }
         });
 
         factory.IdentityQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).ReturnsAsync([
@@ -119,6 +125,12 @@ public partial class AuthorizationCodeFixture
             .Callback<object, CancellationToken>((message, _) =>
             {
                 var request = (SessionRequest)message;
+
+                if (request.RequestType == SessionRequestType.Password && request.GetPassword() == MfaPassword)
+                {
+                    request.SecondFactorRequired();
+                    return;
+                }
 
                 if (request.RequestType == SessionRequestType.Password && request.GetPassword() != Password)
                 {

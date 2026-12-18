@@ -27,12 +27,30 @@ public class SessionRequestParticipant(IOptions<AccessOptions> accessOptions, IA
         {
             case SessionRequestType.Password:
             {
-                var authenticationResult = await authenticationService.AuthenticateAsync(message.IdentityName, message.GetPassword(), cancellationToken);
+                var authenticationResult = await authenticationService.AuthenticateAsync(message.IdentityName, message.GetPassword(), message.OneTimeCode, cancellationToken);
 
-                if (!authenticationResult.Authenticated)
+                switch (authenticationResult.Status)
                 {
-                    message.Forbidden();
-                    return;
+                    case AuthenticationStatus.Authenticated:
+                    {
+                        message.SecondFactorVerified(authenticationResult.SecondFactor);
+                        break;
+                    }
+                    case AuthenticationStatus.SecondFactorRequired:
+                    {
+                        message.SecondFactorRequired();
+                        return;
+                    }
+                    case AuthenticationStatus.SecondFactorEnrolmentRequired:
+                    {
+                        message.SecondFactorEnrolmentRequired();
+                        return;
+                    }
+                    default:
+                    {
+                        message.Forbidden();
+                        return;
+                    }
                 }
 
                 break;

@@ -326,6 +326,9 @@ namespace Shuttle.Access.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("AuthenticatorRegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("DateActivated")
                         .HasColumnType("datetimeoffset");
 

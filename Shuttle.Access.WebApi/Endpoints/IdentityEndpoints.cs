@@ -63,6 +63,7 @@ public static class IdentityEndpoints
             Description = identity.Description,
             DateRegistered = identity.DateRegistered,
             DateActivated = identity.DateActivated,
+            AuthenticatorRegisteredAt = identity.AuthenticatorRegisteredAt,
             RegisteredBy = identity.RegisteredBy,
             Roles = identity.Roles.Select(item => new Contracts.v1.Identity.Role
             {

@@ -1,4 +1,4 @@
-# Shuttle.Access OAuth2 / OpenID Connect authorization server: design
+﻿# Shuttle.Access OAuth2 / OpenID Connect authorization server: design
 
 Status: **proposal** for the `oauth2-server` branch.
 
@@ -669,6 +669,27 @@ The phase follows §9, §10 and §12, with these differences:
 - `conformance/` holds the staging overlay (two confidential clients for the hosted suite), the suite configuration
   and the procedure for the Basic OP, Config OP and RP-Initiated Logout plans.
 - The exit criterion (the profiles passed on staging) needs a staging deployment and is outstanding.
+
+### Multi-factor authentication (after phase 6)
+
+- TOTP (RFC 6238) for the password sign-in; see the README "Multi-factor authentication" section for the behaviour and
+  endpoints.
+- Identity v1 events:
+  - `AuthenticatorRegistered`: the protected secret and the recovery code hashes;
+  - `AuthenticatorRemoved`;
+  - `AuthenticatorUsed`: the time step, which prevents replay;
+  - `RecoveryCodeUsed`;
+  - `RecoveryCodesRegistered`.
+- These are written straight to the identity's stream, as a password change is. Two sign-ins racing with the same
+  code fail on the stream version, so the code is still used only once.
+- `IAuthenticationService.AuthenticateAsync(identityName, password, oneTimeCode)` and `VerifySecondFactorAsync`. The
+  former two-argument call is now an extension method (password only).
+- `AuthenticationResult.Status` is one of `Failed`, `Authenticated`, `SecondFactorRequired` or
+  `SecondFactorEnrolmentRequired`.
+- The interactive sign-in keeps the verified password in a 5-minute, encrypted, `SameSite=Strict` cookie scoped to
+  `/signin` (`IPendingSignInService`) until the second factor is verified. Nothing is signed in before then.
+- Secrets are protected with Data Protection (`IAuthenticatorSecretProtector`, purpose `Shuttle.Access.Authenticator.v1`).
+- Migration `IdentityAuthenticator_Migration` adds `access.Identity.AuthenticatorRegisteredAt`.
 
 ### Version impact (suggested, not applied)
 

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -9,7 +9,7 @@ using Shuttle.OAuth;
 
 namespace Shuttle.Access.WebApi.Pages;
 
-public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IMediator mediator) : PageModel
+public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IMediator mediator, IPendingSignInService pendingSignInService) : PageModel
 {
     public bool AllowPasswordAuthentication => apiOptions.Value.AllowPasswordAuthentication;
 
@@ -76,6 +76,15 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
 
         await mediator.SendAsync(sessionRequest, HttpContext.RequestAborted);
 
+        if (sessionRequest.Result is SessionRequestResult.SecondFactorRequired or SessionRequestResult.SecondFactorEnrolmentRequired)
+        {
+            var enrolmentRequired = sessionRequest.Result == SessionRequestResult.SecondFactorEnrolmentRequired;
+
+            pendingSignInService.Start(HttpContext, sessionRequest.IdentityName, enrolmentRequired);
+
+            return LocalRedirect($"{(enrolmentRequired ? SignInMfaEnrolModel.Path : SignInMfaModel.Path)}?returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}");
+        }
+
         if (!sessionRequest.HasSession)
         {
             // the same message whether the identity is unknown, locked, not activated or the password is wrong
@@ -85,7 +94,7 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
             return Page();
         }
 
-        await SignInCookie.SignInAsync(HttpContext, sessionRequest.Session, SignInCookie.PasswordMethod);
+        await SignInCookie.SignInAsync(HttpContext, sessionRequest.Session, SignInCookie.GetPasswordMethods(sessionRequest.SecondFactor));
 
         return LocalRedirect(SignInCookie.GetLocalReturnUrl(ReturnUrl));
     }

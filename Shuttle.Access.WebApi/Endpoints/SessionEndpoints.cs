@@ -265,7 +265,7 @@ public static class SessionEndpoints
 
         if (!string.IsNullOrWhiteSpace(message.Password))
         {
-            sessionRequest.UsePassword(message.Password);
+            sessionRequest.UsePassword(message.Password).WithOneTimeCode(message.OneTimeCode);
         }
         else if (!Guid.Empty.Equals(message.Token))
         {

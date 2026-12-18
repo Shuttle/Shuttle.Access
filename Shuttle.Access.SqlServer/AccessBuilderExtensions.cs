@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.SqlClient;
+﻿using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,11 @@ public static class AccessBuilderExtensions
             services.AddSingleton<IValidateOptions<AccessSqlServerOptions>, AccessSqlServerOptionsValidator>();
 
             services.TryAddSingleton<ISessionCache, SessionCache>();
+
+            // the authenticator secrets are encrypted with the Data Protection key ring, which therefore has to be shared
+            // by (and outlive) every instance — see `AuthorizationServer:DataProtection` in the web API
+            services.AddDataProtection();
+            services.TryAddSingleton<IAuthenticatorSecretProtector, DataProtectionAuthenticatorSecretProtector>();
 
             services.AddScoped<IAuthenticationService, AuthenticationService>();
             services.AddScoped<IClientQuery, ClientQuery>();

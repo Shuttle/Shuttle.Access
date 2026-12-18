@@ -33,6 +33,21 @@ public class AccessOptionsValidator : IValidateOptions<AccessOptions>
             return ValidateOptionsResult.Fail(string.Format(Resources.OptionMinimumValue, nameof(options.SignInLockoutDuration), TimeSpan.FromSeconds(1)));
         }
 
+        if (string.IsNullOrWhiteSpace(options.Mfa.Issuer) || options.Mfa.Issuer.Contains(':'))
+        {
+            return ValidateOptionsResult.Fail($"'{nameof(AccessOptions.Mfa)}:{nameof(MfaOptions.Issuer)}' is required and may not contain a colon.");
+        }
+
+        if (options.Mfa.RecoveryCodeCount is < 1 or > 20)
+        {
+            return ValidateOptionsResult.Fail($"'{nameof(AccessOptions.Mfa)}:{nameof(MfaOptions.RecoveryCodeCount)}' has to be between 1 and 20.");
+        }
+
+        if (options.Mfa.TimeStepTolerance is < 0 or > 2)
+        {
+            return ValidateOptionsResult.Fail($"'{nameof(AccessOptions.Mfa)}:{nameof(MfaOptions.TimeStepTolerance)}' has to be between 0 and 2.");
+        }
+
         foreach (var seedClient in options.ClientRegistration.SeedClients)
         {
             if (!Client.IsValidClientId(seedClient.ClientId))

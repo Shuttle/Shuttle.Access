@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Contract;
 using Shuttle.Mediator;
@@ -33,6 +33,11 @@ public static class SignInEndpoints
         .separator { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
         .separator::before, .separator::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
         ul { padding-left: 1.25rem; }
+        .qr { margin: 1rem auto; max-width: 14rem; background: #fff; padding: 0.5rem; border-radius: 0.5rem; }
+        .qr svg { display: block; width: 100%; height: auto; }
+        .secret, .codes { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
+        .codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; margin: 1rem 0; font-size: 0.875rem; }
+        details { margin: 0.5rem 0; font-size: 0.875rem; }
         """;
 
     private static async Task<IResult> Callback(HttpContext httpContext, IOptions<AccessOptions> accessOptions, IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IMediator mediator, MessageDispatcher messageDispatcher, ILogger<OAuthGrant> logger, string? state, string? code, string? error, CancellationToken cancellationToken)

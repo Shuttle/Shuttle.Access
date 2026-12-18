@@ -8,6 +8,11 @@ namespace Shuttle.Access.SqlServer.Models;
 [Index(nameof(Name), IsUnique = true, Name = $"UX_{nameof(Identity)}_{nameof(Name)}")]
 public class Identity
 {
+    /// <summary>
+    ///     When the identity's current authenticator app was registered; null without one.
+    /// </summary>
+    public DateTimeOffset? AuthenticatorRegisteredAt { get; set; }
+
     public DateTimeOffset? DateActivated { get; set; }
 
     [Required]

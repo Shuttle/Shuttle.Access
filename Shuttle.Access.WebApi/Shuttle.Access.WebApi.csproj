@@ -17,6 +17,7 @@
     <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.25.0" />
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="OpenIddict.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.5.0" />
     <PackageReference Include="Shuttle.Mediator" Version="22.0.0" />
     <PackageReference Include="Shuttle.Hopper.SqlServer.Subscription" Version="23.2.0" />

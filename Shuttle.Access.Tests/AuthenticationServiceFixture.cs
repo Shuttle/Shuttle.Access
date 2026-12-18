@@ -23,7 +23,22 @@ public class AuthenticationServiceFixture
         SignInMaxFailedAttempts = 2
     };
 
-    private static async Task<(AuthenticationService Service, FixtureEventStore EventStore, Guid Id)> GetServiceAsync(byte[] passwordHash, bool activated = true)
+    private class FixtureSecretProtector : IAuthenticatorSecretProtector
+    {
+        public string Protect(byte[] secret)
+        {
+            return Convert.ToBase64String(secret);
+        }
+
+        public byte[] Unprotect(string protectedSecret)
+        {
+            return Convert.FromBase64String(protectedSecret);
+        }
+    }
+
+    private static readonly byte[] Secret = Encoding.ASCII.GetBytes("12345678901234567890");
+
+    private static async Task<(AuthenticationService Service, FixtureEventStore EventStore, Guid Id)> GetServiceAsync(byte[] passwordHash, bool activated = true, AccessOptions? accessOptions = null, IEnumerable<string>? recoveryCodeHashes = null, bool withAuthenticator = false)
     {
         var id = Guid.NewGuid();
         var eventStore = new FixtureEventStore();
@@ -40,15 +55,22 @@ public class AuthenticationServiceFixture
             stream.Add(new Activated { DateActivated = DateTimeOffset.UtcNow });
         }
 
+        if (withAuthenticator)
+        {
+            stream.Add(new AuthenticatorRegistered { ProtectedSecret = Convert.ToBase64String(Secret), RecoveryCodeHashes = recoveryCodeHashes?.ToList() ?? ["unused"], RegisteredAt = DateTimeOffset.UtcNow });
+        }
+
         await eventStore.SaveAsync(stream);
 
-        var options = Options.Create(AccessOptions);
+        var options = Options.Create(accessOptions ?? AccessOptions);
         var service = new AuthenticationService(
             options,
             eventStore,
             idKeyRepository.Object,
             new HashingService(options),
-            new SignInLockout(options, new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()))));
+            new SignInLockout(options, new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()))),
+            new TotpService(options),
+            new FixtureSecretProtector());
 
         return (service, eventStore, id);
     }
@@ -93,5 +115,71 @@ public class AuthenticationServiceFixture
         Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Authenticated, Is.False);
         Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Authenticated, Is.False);
         Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Authenticated, Is.False);
+    }
+
+    private static string CurrentCode()
+    {
+        var totpService = new TotpService(Options.Create(AccessOptions));
+
+        return totpService.GetCode(Secret, totpService.GetTimeStep(DateTimeOffset.UtcNow));
+    }
+
+    [Test]
+    public async Task Should_require_the_second_factor_of_an_identity_with_an_authenticator_async()
+    {
+        var (service, eventStore, id) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password), withAuthenticator: true);
+
+        Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Status, Is.EqualTo(AuthenticationStatus.SecondFactorRequired));
+        Assert.That((await service.AuthenticateAsync(IdentityName, "wrong", CurrentCode())).Status, Is.EqualTo(AuthenticationStatus.Failed), "Wrong password, right code.");
+
+        var code = CurrentCode();
+        var result = await service.AuthenticateAsync(IdentityName, Password, code);
+
+        Assert.That(result.Status, Is.EqualTo(AuthenticationStatus.Authenticated));
+        Assert.That(result.SecondFactor, Is.EqualTo(SecondFactorType.Authenticator));
+        Assert.That(eventStore.FindEvent<AuthenticatorUsed>(id), Is.Not.Null);
+
+        // replay of the same code
+        Assert.That((await service.AuthenticateAsync(IdentityName, Password, code)).Status, Is.EqualTo(AuthenticationStatus.Failed));
+    }
+
+    [Test]
+    public async Task Should_accept_a_recovery_code_once_async()
+    {
+        var hashingService = new HashingService(Options.Create(AccessOptions));
+        var (codes, hashes) = RecoveryCodes.Generate(hashingService, 2);
+        var (service, eventStore, id) = await GetServiceAsync(hashingService.HashPassword(Password), recoveryCodeHashes: hashes, withAuthenticator: true);
+
+        var result = await service.VerifySecondFactorAsync(IdentityName, codes[0].ToLowerInvariant());
+
+        Assert.That(result.Status, Is.EqualTo(AuthenticationStatus.Authenticated));
+        Assert.That(result.SecondFactor, Is.EqualTo(SecondFactorType.RecoveryCode));
+        Assert.That(eventStore.FindEvent<RecoveryCodeUsed>(id), Is.Not.Null);
+        Assert.That((await service.VerifySecondFactorAsync(IdentityName, codes[0])).Authenticated, Is.False);
+    }
+
+    [Test]
+    public async Task Should_require_enrolment_when_a_second_factor_is_required_async()
+    {
+        var accessOptions = new AccessOptions
+        {
+            PasswordHashIterations = AccessOptionsValidator.MinimumPasswordHashIterations,
+            Mfa = { Required = true }
+        };
+
+        var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(accessOptions)).HashPassword(Password), accessOptions: accessOptions);
+
+        Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Status, Is.EqualTo(AuthenticationStatus.SecondFactorEnrolmentRequired));
+        Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Status, Is.EqualTo(AuthenticationStatus.Failed));
+    }
+
+    [Test]
+    public async Task Should_lock_out_after_repeated_wrong_codes_async()
+    {
+        var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password), withAuthenticator: true);
+
+        Assert.That((await service.VerifySecondFactorAsync(IdentityName, "000000")).Authenticated, Is.False);
+        Assert.That((await service.VerifySecondFactorAsync(IdentityName, "000000")).Authenticated, Is.False);
+        Assert.That((await service.VerifySecondFactorAsync(IdentityName, CurrentCode())).Authenticated, Is.False);
     }
 }

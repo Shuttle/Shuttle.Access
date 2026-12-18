@@ -26,7 +26,7 @@ public class RegisterSessionParticipantFixture
         var message = new SessionRequest(IdentityName).UsePassword("some_password");
         var authenticationService = new Mock<IAuthenticationService>();
 
-        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<CancellationToken>())).ReturnsAsync(new AuthenticationResult(true, IdentityName));
+        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(AuthenticationResult.Success);
 
         var identityQuery = MockIdentitySearchAsync();
         var sessionQuery = MockSessionSearchAsync(out _);
@@ -155,7 +155,7 @@ public class RegisterSessionParticipantFixture
 
         var authenticationService = new Mock<IAuthenticationService>();
 
-        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<CancellationToken>())).ReturnsAsync(AuthenticationResult.Success);
+        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(AuthenticationResult.Success);
 
         var identityQuery = MockIdentitySearchAsync(false);
         var sessionQuery = MockSessionSearchAsync(out var session);

@@ -31,7 +31,36 @@ public class AccessOptions
     /// </summary>
     public TimeSpan SignInLockoutDuration { get; set; } = TimeSpan.FromMinutes(15);
 
+    /// <summary>
+    ///     Multi-factor authentication with an authenticator app (TOTP) for the password sign-in.
+    /// </summary>
+    public MfaOptions Mfa { get; set; } = new();
+
     public AsyncEvent<AuthenticationEventArgs> Authenticated { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationUnknownIdentity { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationFailed { get; set; } = new();
+}
+
+public class MfaOptions
+{
+    /// <summary>
+    ///     The issuer shown in the authenticator app, e.g. "Shuttle Access (Production)".
+    /// </summary>
+    public string Issuer { get; set; } = "Shuttle Access";
+
+    /// <summary>
+    ///     The number of single-use recovery codes issued when an authenticator is registered.
+    /// </summary>
+    public int RecoveryCodeCount { get; set; } = 10;
+
+    /// <summary>
+    ///     Requires a second factor for every password sign-in: an identity without an authenticator has to register one
+    ///     right after its password is verified.  Sign-ins through an upstream OAuth provider are left to that provider.
+    /// </summary>
+    public bool Required { get; set; }
+
+    /// <summary>
+    ///     The number of 30-second time steps before and after the current one whose codes are accepted, for clock drift.
+    /// </summary>
+    public int TimeStepTolerance { get; set; } = 1;
 }

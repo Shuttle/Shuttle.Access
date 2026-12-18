@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IClientSecretGenerator, ClientSecretGenerator>();
             services.TryAddSingleton<IHashingService, HashingService>();
             services.TryAddSingleton<ISignInLockout, SignInLockout>();
+            services.TryAddSingleton<ITotpService, TotpService>();
 
             return builder;
         }

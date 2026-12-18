@@ -5,6 +5,7 @@ namespace Shuttle.Access.Query;
 public class Identity
 {
     public List<string> AlternateNames { get; set; } = [];
+    public DateTimeOffset? AuthenticatorRegisteredAt { get; set; }
     public DateTimeOffset? DateActivated { get; set; }
     public DateTimeOffset DateRegistered { get; set; }
     public string Description { get; set; } = string.Empty;

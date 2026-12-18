@@ -161,6 +161,8 @@ public class Program
             .AddOptions<AccessAuthenticationOptions>().Bind(configuration.GetSection(AccessAuthenticationOptions.SectionName)).ValidateOnStart()
             .Services
             .AddScoped<MessageDispatcher>()
+            .AddSingleton<IAuthenticatorEnrolmentService, AuthenticatorEnrolmentService>()
+            .AddSingleton<IPendingSignInService, PendingSignInService>()
             .AddSingleton<IValidateOptions<AccessAuthenticationOptions>, AccessAuthenticationOptionsValidator>()
             .AddSingleton<IJwtService, JwtService>()
             .AddHttpClient()
@@ -303,6 +305,7 @@ public class Program
         }
 
         app
+            .MapAuthenticatorEndpoints(versionSet)
             .MapClientEndpoints(versionSet)
             .MapIdentityEndpoints(versionSet)
             .MapOAuthEndpoints(versionSet)

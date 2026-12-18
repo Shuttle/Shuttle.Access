@@ -554,5 +554,59 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("SessionEnded", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identity &apos;{0}&apos; already has an authenticator; remove it before registering another..
+        /// </summary>
+        public static string AuthenticatorAlreadyRegisteredException {
+            get {
+                return ResourceManager.GetString("AuthenticatorAlreadyRegisteredException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identity &apos;{0}&apos; has no authenticator..
+        /// </summary>
+        public static string AuthenticatorNotRegisteredException {
+            get {
+                return ResourceManager.GetString("AuthenticatorNotRegisteredException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The authenticator code has already been used..
+        /// </summary>
+        public static string AuthenticatorCodeUsedException {
+            get {
+                return ResourceManager.GetString("AuthenticatorCodeUsedException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The recovery code is not valid..
+        /// </summary>
+        public static string RecoveryCodeUnknownException {
+            get {
+                return ResourceManager.GetString("RecoveryCodeUnknownException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to At least one recovery code hash is required..
+        /// </summary>
+        public static string RecoveryCodeHashesException {
+            get {
+                return ResourceManager.GetString("RecoveryCodeHashesException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Could not find an identity with id &apos;{0}&apos;..
+        /// </summary>
+        public static string IdentityNotFoundException {
+            get {
+                return ResourceManager.GetString("IdentityNotFoundException", resourceCulture);
+            }
+        }
     }
 }
