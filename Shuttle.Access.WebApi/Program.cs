@@ -1,6 +1,8 @@
 ﻿using System.Data.Common;
+using System.Net;
 using System.Threading.RateLimiting;
 using Asp.Versioning;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -87,6 +89,29 @@ public class Program
             });
 
         var apiOptions = configuration.GetSection(ApiOptions.SectionName).Get<ApiOptions>() ?? new ApiOptions();
+        var useForwardedHeaders = apiOptions.ForwardedHeaders.KnownProxies.Count > 0 || apiOptions.ForwardedHeaders.KnownNetworks.Count > 0;
+
+        if (useForwardedHeaders)
+        {
+            webApplicationBuilder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+                // only the configured proxies are trusted, never any caller
+                options.KnownProxies.Clear();
+                options.KnownIPNetworks.Clear();
+
+                foreach (var proxy in apiOptions.ForwardedHeaders.KnownProxies)
+                {
+                    options.KnownProxies.Add(IPAddress.Parse(proxy));
+                }
+
+                foreach (var network in apiOptions.ForwardedHeaders.KnownNetworks)
+                {
+                    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+                }
+            });
+        }
 
         services
             .AddCors(options =>
@@ -238,6 +263,16 @@ public class Program
             .HasApiVersion(apiVersion1)
             .ReportApiVersions()
             .Build();
+
+        if (useForwardedHeaders)
+        {
+            app.UseForwardedHeaders();
+        }
+
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
 
         app.UseCors();
         app.UseRateLimiter();

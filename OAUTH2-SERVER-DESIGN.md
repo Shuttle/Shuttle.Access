@@ -608,7 +608,7 @@ with the `shuttle-portal` client for interactive testing.
 | 3. Machine-to-machine (**done**) | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
 | 4. Interactive (**done**) | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |
 | 5. Resource servers (**done**) | `Local` validation mode with event-driven revocation; `AccessSessionResolver` `sid` resolution | Load test shows no per-request call to Access in `Local` mode |
-| 6. Production readiness | Key Vault certificates + rotation runbook, Data Protection key ring, conformance suite, Pendel documentation | Conformance profiles passed on staging |
+| 6. Production readiness (**done**, staging run pending) | Key Vault certificates + rotation runbook, Data Protection key ring, conformance suite, Pendel documentation | Conformance profiles passed on staging |
 
 ### Phase 4 as implemented
 
@@ -649,6 +649,26 @@ The phase follows §9, §10 and §12, with these differences:
   call to `GET /v1/sessions/self`) rather than a load test.
 - `Shuttle.Access.AspNetCore` now references `Microsoft.IdentityModel.Protocols.OpenIdConnect` and
   `Microsoft.IdentityModel.JsonWebTokens` 8.25.0, and pins `Microsoft.Bcl.Cryptography` 10.0.16.
+
+### Phase 6 as implemented
+
+- Certificates also come from Azure Key Vault (`KeyVaultUri`, `CertificateName`, optional `Version`) through
+  `CertificateClient.DownloadCertificate` and `DefaultAzureCredential`. The format in §4 is kept, plus `Version`.
+- Signing-credential selection was confirmed with a probe: OpenIddict puts the certificate that expires last first,
+  and not-yet-valid certificates last. A newly added certificate would therefore sign at once. `ActivateAt` plus
+  `CertificateActivationHandler` (a `GenerateTokenContext` handler after `AttachSecurityCredentials`, using
+  `ICertificateActivationSchedule`) keeps a certificate publish-only until then, for signing and encryption alike. This
+  gives the rotation in §13 without a second deployment.
+- The Data Protection key ring is stored in `access.DataProtectionKey` (`AccessDbContext : IDataProtectionKeyContext`,
+  migration `DataProtectionKey_Migration`). It is protected with a Key Vault key or a certificate (with
+  `PreviousCertificates`), and both are required outside development.
+- `Api:ForwardedHeaders` (`KnownProxies` / `KnownNetworks`) and `UseHsts()` outside development.
+  `UseHttpsRedirection()` was left out: TLS ends at the proxy.
+- PKCE: public clients carry the per-client PKCE requirement (projection). `RequirePkceForConfidentialClients`
+  (default `true`) extends it to every client and is switched off only for the conformance suite.
+- `conformance/` holds the staging overlay (two confidential clients for the hosted suite), the suite configuration
+  and the procedure for the Basic OP, Config OP and RP-Initiated Logout plans.
+- The exit criterion (the profiles passed on staging) needs a staging deployment and is outstanding.
 
 ### Version impact (suggested, not applied)
 

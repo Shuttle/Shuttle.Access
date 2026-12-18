@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 
 namespace Shuttle.Access.WebApi;
 
@@ -48,9 +48,51 @@ public class AuthorizationServerOptionsValidator(IHostEnvironment hostEnvironmen
                 failures.Add($"At least one certificate is required in each of '{section}:{nameof(AuthorizationServerOptions.SigningCertificates)}' and '{section}:{nameof(AuthorizationServerOptions.EncryptionCertificates)}'.");
             }
 
-            failures.AddRange(options.SigningCertificates.Concat(options.EncryptionCertificates)
-                .Where(item => string.IsNullOrWhiteSpace(item.Path) == string.IsNullOrWhiteSpace(item.Thumbprint))
-                .Select(_ => $"Each certificate in '{section}' requires either a 'Path' or a 'Thumbprint', but not both."));
+            foreach (var (certificates, propertyName) in new[]
+                     {
+                         (options.SigningCertificates, nameof(AuthorizationServerOptions.SigningCertificates)),
+                         (options.EncryptionCertificates, nameof(AuthorizationServerOptions.EncryptionCertificates))
+                     })
+            {
+                failures.AddRange(certificates.SelectMany(item => ValidateCertificate(item, $"{section}:{propertyName}")));
+
+                if (certificates.Count > 0 && certificates.All(item => item.ActivateAt > DateTimeOffset.UtcNow))
+                {
+                    failures.Add($"At least one certificate in '{section}:{propertyName}' has to be active (no 'ActivateAt' in the future).");
+                }
+            }
+        }
+
+        if (!development.Enabled)
+        {
+            var dataProtection = options.DataProtection;
+            var dataProtectionSection = $"{section}:{nameof(AuthorizationServerOptions.DataProtection)}";
+
+            if (!dataProtection.PersistKeysToDatabase)
+            {
+                failures.Add($"'{dataProtectionSection}:{nameof(AuthorizationServerDataProtectionOptions.PersistKeysToDatabase)}' is required outside development, so that every instance shares the key ring.");
+            }
+
+            if (string.IsNullOrWhiteSpace(dataProtection.KeyVaultKeyIdentifier) == (dataProtection.Certificate == null))
+            {
+                failures.Add($"'{dataProtectionSection}' requires either a '{nameof(AuthorizationServerDataProtectionOptions.KeyVaultKeyIdentifier)}' or a '{nameof(AuthorizationServerDataProtectionOptions.Certificate)}' to protect the keys at rest, but not both.");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.DataProtection.KeyVaultKeyIdentifier) &&
+            !(Uri.TryCreate(options.DataProtection.KeyVaultKeyIdentifier, UriKind.Absolute, out var keyIdentifier) && keyIdentifier.Scheme == Uri.UriSchemeHttps))
+        {
+            failures.Add($"'{section}:DataProtection:{nameof(AuthorizationServerDataProtectionOptions.KeyVaultKeyIdentifier)}' must be an absolute 'https' URI.");
+        }
+
+        foreach (var certificate in new[] { options.DataProtection.Certificate }.OfType<CertificateOptions>().Concat(options.DataProtection.PreviousCertificates))
+        {
+            failures.AddRange(ValidateCertificate(certificate, $"{section}:DataProtection"));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.DataProtection.ApplicationName))
+        {
+            failures.Add($"'{section}:DataProtection:{nameof(AuthorizationServerDataProtectionOptions.ApplicationName)}' is required.");
         }
 
         if (options.AccessTokenLifetime <= TimeSpan.Zero)
@@ -96,5 +138,30 @@ public class AuthorizationServerOptionsValidator(IHostEnvironment hostEnvironmen
         }
 
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
+    }
+
+    private static IEnumerable<string> ValidateCertificate(CertificateOptions certificate, string section)
+    {
+        if (certificate.SourceCount != 1)
+        {
+            yield return $"Each certificate in '{section}' requires exactly one of a Key Vault certificate ('KeyVaultUri' and 'CertificateName'), a 'Path' or a 'Thumbprint'.";
+
+            yield break;
+        }
+
+        if (!certificate.IsKeyVaultCertificate)
+        {
+            yield break;
+        }
+
+        if (!Uri.TryCreate(certificate.KeyVaultUri, UriKind.Absolute, out var keyVaultUri) || keyVaultUri.Scheme != Uri.UriSchemeHttps)
+        {
+            yield return $"The 'KeyVaultUri' of a certificate in '{section}' must be an absolute 'https' URI.";
+        }
+
+        if (string.IsNullOrWhiteSpace(certificate.CertificateName))
+        {
+            yield return $"A Key Vault certificate in '{section}' requires a 'CertificateName'.";
+        }
     }
 }

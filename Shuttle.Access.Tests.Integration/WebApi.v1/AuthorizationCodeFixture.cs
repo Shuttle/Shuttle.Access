@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -49,7 +49,7 @@ public partial class AuthorizationCodeFixture
         return await client.GetAsync(response.Headers.Location);
     }
 
-    private static string GetAuthorizeUrl(string codeChallenge, string? prompt = null)
+    private static string GetAuthorizeUrl(string? codeChallenge, string? prompt = null)
     {
         var parameters = new Dictionary<string, string?>
         {
@@ -57,10 +57,14 @@ public partial class AuthorizationCodeFixture
             ["response_type"] = "code",
             ["redirect_uri"] = RedirectUri,
             ["scope"] = "openid profile offline_access access",
-            ["state"] = "state-value",
-            ["code_challenge"] = codeChallenge,
-            ["code_challenge_method"] = "S256"
+            ["state"] = "state-value"
         };
+
+        if (codeChallenge != null)
+        {
+            parameters["code_challenge"] = codeChallenge;
+            parameters["code_challenge_method"] = "S256";
+        }
 
         if (prompt != null)
         {
@@ -79,7 +83,7 @@ public partial class AuthorizationCodeFixture
         return client;
     }
 
-    private static FixtureWebApplicationFactory GetFactory(Sessions sessions, Mock<IAuthorizationRevocationService> authorizationRevocationService, ClientConsentType consentType = ClientConsentType.Implicit)
+    private static FixtureWebApplicationFactory GetFactory(Sessions sessions, Mock<IAuthorizationRevocationService> authorizationRevocationService, ClientConsentType consentType = ClientConsentType.Implicit, ClientType clientType = ClientType.Public, bool requirePkceForConfidentialClients = true)
     {
         var databaseName = Guid.NewGuid().ToString("N");
 
@@ -93,6 +97,7 @@ public partial class AuthorizationCodeFixture
             builder.UseSetting("Shuttle:Access:AuthorizationServer:Development:UseDevelopmentCertificates", "false");
             builder.UseSetting("Shuttle:Access:AuthorizationServer:Development:UseEphemeralKeys", "true");
             builder.UseSetting("Shuttle:Access:Api:AllowPasswordAuthentication", "true");
+            builder.UseSetting("Shuttle:Access:AuthorizationServer:RequirePkceForConfidentialClients", requirePkceForConfidentialClients.ToString());
         }, useAccessSessionResolver: true, configureServices: services =>
         {
             services.RemoveAll<DbContextOptions<AccessDbContext>>();
@@ -161,9 +166,10 @@ public partial class AuthorizationCodeFixture
             Id = Guid.NewGuid(),
             ClientId = ClientId,
             DisplayName = "Portal",
-            ClientType = (int)ClientType.Public,
+            ClientType = (int)clientType,
             ApplicationType = (int)ClientApplicationType.Web,
             ConsentType = (int)consentType,
+            SecretHash = clientType == ClientType.Confidential ? scope.ServiceProvider.GetRequiredService<IHashingService>().HashPassword("portal-secret") : null,
             GrantTypes = [ClientGrantTypes.AuthorizationCode, ClientGrantTypes.RefreshToken],
             Scopes = ["openid", "profile", "offline_access", AccessScopes.Access],
             RedirectUris = [RedirectUri],
@@ -388,6 +394,29 @@ public partial class AuthorizationCodeFixture
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(await response.Content.ReadAsStringAsync(), Does.Contain("The identity name or password is incorrect."));
+    }
+
+    [Test]
+    [TestCase(ClientType.Public, true, false)]
+    [TestCase(ClientType.Public, false, false)]
+    [TestCase(ClientType.Confidential, true, false)]
+    [TestCase(ClientType.Confidential, false, true, Description = "e.g. the OpenID Foundation conformance suite")]
+    public async Task Should_require_pkce_async(ClientType clientType, bool requirePkceForConfidentialClients, bool accepted)
+    {
+        await using var factory = GetFactory(new(), new(), clientType: clientType, requirePkceForConfidentialClients: requirePkceForConfidentialClients);
+
+        var response = await GetClient(factory).GetAsync(GetAuthorizeUrl(null));
+        var outcome = $"{response.Headers.Location} {await response.Content.ReadAsStringAsync()}";
+
+        if (accepted)
+        {
+            // on to the sign-in page
+            Assert.That(response.Headers.Location?.ToString() ?? string.Empty, Does.Contain(AuthorizationServerDefaults.SignInPath), $"{(int)response.StatusCode} {outcome}");
+        }
+        else
+        {
+            Assert.That(outcome, Does.Contain("invalid_request"));
+        }
     }
 
     [Test]

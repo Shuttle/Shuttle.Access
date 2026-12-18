@@ -1,4 +1,4 @@
-using System.Security.Authentication;
+﻿using System.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -25,7 +25,7 @@ public class ClientCredentialsFixture
     private static readonly Guid IdentityId = Guid.NewGuid();
     private const string IdentityName = "service-identity";
 
-    internal static FixtureWebApplicationFactory GetFactory(Action<SqlServer.Models.Client>? configureClient = null)
+    internal static FixtureWebApplicationFactory GetFactory(Action<SqlServer.Models.Client>? configureClient = null, Action<IWebHostBuilder>? configureBuilder = null)
     {
         var databaseName = Guid.NewGuid().ToString("N");
 
@@ -38,6 +38,8 @@ public class ClientCredentialsFixture
             builder.UseSetting("Shuttle:Access:AuthorizationServer:Development:AllowHttp", "true");
             builder.UseSetting("Shuttle:Access:AuthorizationServer:Development:UseDevelopmentCertificates", "false");
             builder.UseSetting("Shuttle:Access:AuthorizationServer:Development:UseEphemeralKeys", "true");
+
+            configureBuilder?.Invoke(builder);
         }, useAccessSessionResolver: true, configureServices: services =>
         {
             services.RemoveAll<DbContextOptions<AccessDbContext>>();

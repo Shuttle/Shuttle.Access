@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using OpenIddict.EntityFrameworkCore.Models;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -38,7 +38,9 @@ public static class ClientApplicationExtensions
             application.RedirectUris = Serialize(client.RedirectUris);
             application.PostLogoutRedirectUris = Serialize(client.PostLogoutRedirectUris);
             application.Permissions = Serialize(client.GetPermissions());
-            application.Requirements = Serialize(client.GrantTypes.Contains(ClientGrantTypes.AuthorizationCode) ? [Requirements.Features.ProofKeyForCodeExchange] : []);
+            // a public client always has to use PKCE; the authorization server requires it of confidential clients as
+            // well unless `RequirePkceForConfidentialClients` is switched off
+            application.Requirements = Serialize(!confidential && client.GrantTypes.Contains(ClientGrantTypes.AuthorizationCode) ? [Requirements.Features.ProofKeyForCodeExchange] : []);
             application.Properties = client.SecretExpiresAt.HasValue
                 ? JsonSerializer.Serialize(new Dictionary<string, string> { [SecretExpiresAtProperty] = client.SecretExpiresAt.Value.ToString("O") })
                 : null;

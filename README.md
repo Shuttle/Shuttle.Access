@@ -349,7 +349,7 @@ With `Shuttle:Access:AuthorizationServer:Enabled` the web API is also an OAuth2 
 | --- | --- |
 | `GET /.well-known/openid-configuration` | Discovery document |
 | `GET /.well-known/jwks` | JSON Web Key Set used to validate the access tokens |
-| `GET/POST /connect/authorize` | Authorization endpoint: the authorization code flow, with PKCE required |
+| `GET/POST /connect/authorize` | Authorization endpoint: the authorization code flow, with PKCE required (see `RequirePkceForConfidentialClients`) |
 | `POST /connect/token` | Token endpoint: the `authorization_code`, `refresh_token` and `client_credentials` grants |
 | `GET/POST /connect/userinfo` | `sub`, plus `name` and `preferred_username` with the `profile` scope |
 | `GET/POST /connect/endsession` | Signs out: ends the session and redirects to a registered post-logout redirect URI |
@@ -398,6 +398,39 @@ Users sign in on the issuer's own origin, so neither credentials nor the sign-in
 - `GET /v1/sessions/self/tenants` returns the caller's active tenants, and `GET /v1/server/configuration` returns the
   `AuthorizationServerIssuer` while the server is enabled.  The Portal uses both to sign in with the authorization code
   flow (client id `VITE_ACCESS_CLIENT_ID`, by default `shuttle-portal`) instead of posting credentials.
+
+### Production deployment
+
+Outside development the web API refuses to start unless:
+
+- **Certificates** are configured: at least one signing and one encryption certificate, preferably from Azure Key Vault
+  (`KeyVaultUri` + `CertificateName`, authenticated with `DefaultAzureCredential`, e.g. a managed identity with the
+  `Key Vault Secrets User` role).  The process, with Bicep and Terraform for the vault, certificates, key, identity and
+  roles, is in [Azure Key Vault](https://www.pendel.co.za/shuttle-access/azure-key-vault.html).
+- **The Data Protection key ring is shared**: `DataProtection:PersistKeysToDatabase` stores it in
+  `access.DataProtectionKey`, protected at rest by `DataProtection:KeyVaultKeyIdentifier` (a Key Vault key, needing
+  `Key Vault Crypto User`) or by `DataProtection:Certificate`.  It protects the sign-in cookie and the antiforgery
+  tokens, so every instance has to share it.
+
+Behind a TLS-terminating proxy or ingress, list it in `Shuttle:Access:Api:ForwardedHeaders` (`KnownProxies` or
+`KnownNetworks`): the server refuses requests that do not arrive over `https`, and the sign-in rate limit is per caller
+IP address.  `UseHsts()` is applied outside the `Development` environment.
+
+**Rotating a signing certificate** — OpenIddict signs with the certificate that expires last, so a new one is added
+with an `ActivateAt` instead of replacing the old one:
+
+1. Create the new certificate version in Key Vault and add it to `SigningCertificates` with its `Version` pinned and
+   `ActivateAt` at least the resource servers' key set cache period (`Local` validation: on an unknown key at once;
+   `Microsoft.IdentityModel` default: up to 12 hours; 24 hours is a safe default) plus `AccessTokenLifetime` in the
+   future.  Deploy: the key is published in the JSON Web Key Set but does not sign yet.
+2. At `ActivateAt` every instance starts signing with it — no deployment is needed.
+3. Once `RefreshTokenLifetime` has passed (refresh tokens and authorization codes are signed too), remove the old
+   certificate.
+
+Encryption certificates rotate the same way (they are not published, so `ActivateAt` only has to cover a rolling
+deployment); keep the old one for `RefreshTokenLifetime` as well, since it decrypts stored refresh tokens.  A full
+runbook, and how the server is checked with the OpenID Foundation conformance suite, are in [conformance](conformance/)
+and the [Pendel documentation](https://www.pendel.co.za/shuttle-access/authorization-server.html).
 
 ## Consistency
 
@@ -507,6 +540,8 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal).  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
 | `SignInRateLimitPermitLimit` | `20` | Requests permitted per client IP address per window on the credential endpoints (`POST /v1/sessions`, the OAuth endpoints, password change/reset); excess requests receive `429 Too Many Requests` |
 | `SignInRateLimitWindow` | `00:01:00` | Fixed window for `SignInRateLimitPermitLimit` |
+| `ForwardedHeaders:KnownProxies` | `[]` | IP addresses of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted |
+| `ForwardedHeaders:KnownNetworks` | `[]` | Networks (CIDR, e.g. `10.0.0.0/23`) of trusted reverse proxies; forwarded headers are only processed when either list is set |
 
 ### `Shuttle:Access:Authorization` — `Shuttle.Access.AspNetCore` / `Shuttle.Access.WebApi`
 
@@ -547,14 +582,33 @@ Each entry in `Issuers` additionally accepts:
 | `RefreshTokenReuseLeeway` | `00:00:30` | How long a redeemed refresh token may be redeemed again (e.g. by concurrent requests) |
 | `UseReferenceRefreshTokens` | `true` | Stores refresh tokens and hands out only a reference, so that they can be revoked |
 | `SignIn:CookieName` | `__Host-shuttle-access` | Name of the sign-in cookie; the `__Host-` prefix is dropped while `Development:AllowHttp` is set |
-| `SigningCertificates` | `[]` | Certificates that sign tokens; the first is used, the others are published for rotation |
-| `EncryptionCertificates` | `[]` | Certificates that encrypt tokens other than access tokens (which are signed JWTs) |
+| `SigningCertificates` | `[]` | Certificates that sign tokens; all are published in the JSON Web Key Set and the active one that expires last signs |
+| `EncryptionCertificates` | `[]` | Certificates that encrypt tokens other than access tokens (which are signed JWTs); the active one that expires last encrypts, all decrypt |
+| `RequirePkceForConfidentialClients` | `true` | Requires PKCE of confidential clients as well (public clients always); switch off only for a client that cannot send a code challenge, such as the conformance suite |
 | `PruneInterval` | `01:00:00` | How often expired and revoked tokens and authorizations are pruned; `00:00:00` disables pruning |
 | `PruneAfter` | `14.00:00:00` | Minimum age of a token or authorization before it is pruned |
 
-Each certificate is either a PKCS#12 file (`Path`, `Password`) or a certificate in a store (`Thumbprint`, with
-`StoreName` = `My` and `StoreLocation` = `CurrentUser` by default).  At least one signing and one encryption certificate
-is required unless a development key option below is used.
+Each certificate comes from exactly one of:
+
+- Azure Key Vault: `KeyVaultUri`, `CertificateName` and optionally `Version` (the latest when empty; pin it for signing
+  certificates, since a renewal would otherwise sign at the next start before it has been published);
+- a PKCS#12 file: `Path`, `Password`;
+- a certificate store: `Thumbprint`, with `StoreName` = `My` and `StoreLocation` = `CurrentUser` by default.
+
+`ActivateAt` (optional) delays the use of a certificate for signing or encrypting until then, for rotation.  At least
+one active signing and one active encryption certificate is required unless a development key option below is used.
+
+`DataProtection` (the ASP.NET Core Data Protection key ring of the sign-in cookie and antiforgery tokens):
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `ApplicationName` | `Shuttle.Access` | Isolates the key ring; the same on every instance |
+| `PersistKeysToDatabase` | `false` | Stores the key ring in `access.DataProtectionKey`; required outside development |
+| `KeyVaultKeyIdentifier` | *(empty)* | Azure Key Vault key (e.g. `https://kv.vault.azure.net/keys/access-data-protection`) that wraps the keys at rest |
+| `Certificate` | *(none)* | Certificate (as above) that encrypts the keys at rest, instead of `KeyVaultKeyIdentifier` |
+| `PreviousCertificates` | `[]` | Replaced certificates that still decrypt existing keys |
+
+Outside development exactly one of `KeyVaultKeyIdentifier` and `Certificate` is required.
 
 `Development` (refused in production, and each setting needs `Development:Enabled`):
 

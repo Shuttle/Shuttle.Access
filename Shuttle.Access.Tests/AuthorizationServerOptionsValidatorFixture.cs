@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Hosting;
+﻿using Microsoft.Extensions.Hosting;
 using Moq;
 using NUnit.Framework;
 using Shuttle.Access.WebApi;
@@ -25,6 +25,84 @@ public class AuthorizationServerOptionsValidatorFixture
             Issuer = "http://localhost:5599/",
             Development = new() { Enabled = true, AllowHttp = true, UseEphemeralKeys = true }
         };
+    }
+
+    private static AuthorizationServerOptions GetProductionOptions()
+    {
+        return new()
+        {
+            Enabled = true,
+            Issuer = "https://access.example.com/",
+            SigningCertificates = [new() { KeyVaultUri = "https://kv.vault.azure.net/", CertificateName = "access-signing", Version = "v1" }],
+            EncryptionCertificates = [new() { KeyVaultUri = "https://kv.vault.azure.net/", CertificateName = "access-encryption" }],
+            DataProtection = new() { PersistKeysToDatabase = true, KeyVaultKeyIdentifier = "https://kv.vault.azure.net/keys/access-data-protection" }
+        };
+    }
+
+    [Test]
+    public void Should_accept_the_production_profile()
+    {
+        Assert.That(GetValidator("Production").Validate(null, GetProductionOptions()).Succeeded, Is.True);
+    }
+
+    [Test]
+    public void Should_refuse_an_incomplete_key_vault_certificate()
+    {
+        var options = GetProductionOptions();
+
+        options.SigningCertificates[0].CertificateName = string.Empty;
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
+
+        options = GetProductionOptions();
+
+        options.SigningCertificates[0].KeyVaultUri = "http://kv.vault.azure.net/";
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
+
+        options = GetProductionOptions();
+
+        options.SigningCertificates[0].Thumbprint = "also-a-thumbprint";
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
+    }
+
+    [Test]
+    public void Should_require_an_active_certificate()
+    {
+        var options = GetProductionOptions();
+
+        options.SigningCertificates.Add(new() { KeyVaultUri = "https://kv.vault.azure.net/", CertificateName = "access-signing", Version = "v2", ActivateAt = DateTimeOffset.UtcNow.AddDays(1) });
+
+        Assert.That(GetValidator("Production").Validate(null, options).Succeeded, Is.True);
+
+        options.SigningCertificates.RemoveAt(0);
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
+    }
+
+    [Test]
+    public void Should_require_a_protected_shared_key_ring_outside_development()
+    {
+        var options = GetProductionOptions();
+
+        options.DataProtection.PersistKeysToDatabase = false;
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
+
+        options = GetProductionOptions();
+
+        options.DataProtection.KeyVaultKeyIdentifier = string.Empty;
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True, "Unprotected.");
+
+        options.DataProtection.Certificate = new() { Thumbprint = "data-protection" };
+
+        Assert.That(GetValidator("Production").Validate(null, options).Succeeded, Is.True);
+
+        options.DataProtection.KeyVaultKeyIdentifier = "https://kv.vault.azure.net/keys/access-data-protection";
+
+        Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True, "Both.");
     }
 
     [Test]
@@ -69,7 +147,10 @@ public class AuthorizationServerOptionsValidatorFixture
     [Test]
     public void Should_require_certificates_outside_development()
     {
-        var options = new AuthorizationServerOptions { Enabled = true, Issuer = "https://access.example.com/" };
+        var options = GetProductionOptions();
+
+        options.SigningCertificates.Clear();
+        options.EncryptionCertificates.Clear();
 
         Assert.That(GetValidator("Production").Validate(null, options).Failed, Is.True);
 

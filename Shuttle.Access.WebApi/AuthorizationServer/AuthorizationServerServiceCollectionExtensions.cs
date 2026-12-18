@@ -1,4 +1,8 @@
+﻿using System.Security.Cryptography.X509Certificates;
+using Azure.Core;
+using Azure.Identity;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.SqlServer;
@@ -8,6 +12,9 @@ namespace Shuttle.Access.WebApi;
 
 public static class AuthorizationServerServiceCollectionExtensions
 {
+    // created only when a certificate or key is taken from Azure Key Vault
+    private static readonly Lazy<TokenCredential> AzureCredential = new(() => new DefaultAzureCredential());
+
     extension(IServiceCollection services)
     {
         /// <summary>
@@ -36,6 +43,12 @@ public static class AuthorizationServerServiceCollectionExtensions
             }
 
             services.TryAddSingleton(TimeProvider.System);
+
+            var certificateActivationSchedule = new CertificateActivationSchedule(TimeProvider.System);
+
+            services.TryAddSingleton<ICertificateActivationSchedule>(certificateActivationSchedule);
+
+            AddDataProtection(services, options);
 
             services.Replace(ServiceDescriptor.Scoped<IAuthorizationRevocationService, AuthorizationRevocationService>());
 
@@ -94,8 +107,13 @@ public static class AuthorizationServerServiceCollectionExtensions
                     builder
                         .AllowAuthorizationCodeFlow()
                         .AllowRefreshTokenFlow()
-                        .AllowClientCredentialsFlow()
-                        .RequireProofKeyForCodeExchange();
+                        .AllowClientCredentialsFlow();
+
+                    // public clients are required to use PKCE individually (see `ClientApplicationExtensions.ApplyTo`)
+                    if (options.RequirePkceForConfidentialClients)
+                    {
+                        builder.RequireProofKeyForCodeExchange();
+                    }
 
                     builder.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.OfflineAccess, AccessScopes.Access);
 
@@ -124,15 +142,17 @@ public static class AuthorizationServerServiceCollectionExtensions
                     }
                     else
                     {
-                        foreach (var certificate in options.SigningCertificates)
+                        foreach (var certificateOptions in options.SigningCertificates)
                         {
-                            builder.AddSigningCertificate(certificate.Load());
+                            builder.AddSigningCertificate(Load(certificateOptions));
                         }
 
-                        foreach (var certificate in options.EncryptionCertificates)
+                        foreach (var certificateOptions in options.EncryptionCertificates)
                         {
-                            builder.AddEncryptionCertificate(certificate.Load());
+                            builder.AddEncryptionCertificate(Load(certificateOptions));
                         }
+
+                        builder.AddEventHandler(CertificateActivationHandler.Descriptor);
                     }
 
                     var aspNetCore = builder.UseAspNetCore()
@@ -156,6 +176,42 @@ public static class AuthorizationServerServiceCollectionExtensions
             services.AddHostedService<TokenPruningHostedService>();
 
             return services;
+
+            X509Certificate2 Load(CertificateOptions certificateOptions)
+            {
+                var certificate = certificateOptions.Load(() => AzureCredential.Value);
+
+                if (certificateOptions.ActivateAt.HasValue)
+                {
+                    certificateActivationSchedule.Add(certificate.Thumbprint, certificateOptions.ActivateAt.Value);
+                }
+
+                return certificate;
+            }
+        }
+    }
+
+    private static void AddDataProtection(IServiceCollection services, AuthorizationServerOptions options)
+    {
+        var dataProtectionOptions = options.DataProtection;
+
+        var builder = services.AddDataProtection().SetApplicationName(dataProtectionOptions.ApplicationName);
+
+        if (dataProtectionOptions.PersistKeysToDatabase)
+        {
+            builder.PersistKeysToDbContext<AccessDbContext>();
+        }
+
+        if (!string.IsNullOrWhiteSpace(dataProtectionOptions.KeyVaultKeyIdentifier))
+        {
+            builder.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionOptions.KeyVaultKeyIdentifier), AzureCredential.Value);
+        }
+        else if (dataProtectionOptions.Certificate != null)
+        {
+            var certificate = dataProtectionOptions.Certificate.Load(() => AzureCredential.Value);
+
+            builder.ProtectKeysWithCertificate(certificate);
+            builder.UnprotectKeysWithAnyCertificate([certificate, .. dataProtectionOptions.PreviousCertificates.Select(item => item.Load(() => AzureCredential.Value))]);
         }
     }
 }

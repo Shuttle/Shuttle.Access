@@ -12,6 +12,7 @@
     </PackageReference>
     <!-- pins the transitive version (via Microsoft.IdentityModel.Tokens) above 10.0.2, which has GHSA-jhxf-6qff-p2jg -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
