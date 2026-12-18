@@ -7,14 +7,14 @@ using Shuttle.Recall.SqlServer.Storage;
 
 namespace Shuttle.Access.SqlServer;
 
-public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEventStore eventStore, IIdKeyRepository idKeyRepository, IPasswordHasher passwordHasher, ISignInLockout signInLockout, ILogger<AuthenticationService>? logger = null)
+public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEventStore eventStore, IIdKeyRepository idKeyRepository, IHashingService hashingService, ISignInLockout signInLockout, ILogger<AuthenticationService>? logger = null)
     : IAuthenticationService
 {
     private readonly AccessOptions _accessOptions = Guard.AgainstNull(Guard.AgainstNull(accessOptions).Value);
     private readonly IEventStore _eventStore = Guard.AgainstNull(eventStore);
+    private readonly IHashingService _hashingService = Guard.AgainstNull(hashingService);
     private readonly IIdKeyRepository _idKeyRepository = Guard.AgainstNull(idKeyRepository);
     private readonly ILogger<AuthenticationService> _logger = logger ?? NullLogger<AuthenticationService>.Instance;
-    private readonly IPasswordHasher _passwordHasher = Guard.AgainstNull(passwordHasher);
     private readonly ISignInLockout _signInLockout = Guard.AgainstNull(signInLockout);
 
     public async Task<AuthenticationResult> AuthenticateAsync(string identityName, string password, CancellationToken cancellationToken = default)
@@ -46,7 +46,7 @@ public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEvent
 
         stream.Apply(identity);
 
-        var verification = identity.VerifyPassword(_passwordHasher, password);
+        var verification = identity.VerifyPassword(_hashingService, password);
 
         if (verification == PasswordVerificationResult.Failed || !identity.Activated || identity.Removed)
         {
@@ -72,7 +72,7 @@ public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEvent
     {
         try
         {
-            stream.Add(identity.SetPassword(_passwordHasher.Hash(password)));
+            stream.Add(identity.SetPassword(_hashingService.HashPassword(password)));
 
             await _eventStore.SaveAsync(stream, cancellationToken);
 

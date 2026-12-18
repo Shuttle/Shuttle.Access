@@ -5,7 +5,7 @@ using Shuttle.Mediator;
 
 namespace Shuttle.Access.Application;
 
-public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IPasswordHasher passwordHasher)
+public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IHashingService hashingService)
     : IParticipant<ConfigureApplication>
 {
     private readonly List<string> _permissions =
@@ -169,7 +169,7 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
             .WithTenantId(systemTenantId)
             .WithName(accessOptions.Value.SystemAdministratorIdentityName), cancellationToken)).FirstOrDefault();
 
-        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, passwordHasher.Hash(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
+        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, hashingService.HashPassword(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
             .AddTenantId(systemTenantId)
             .AddRoleId(administratorRole.Id);
 

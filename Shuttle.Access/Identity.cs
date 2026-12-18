@@ -207,12 +207,12 @@ public class Identity
 
     public bool HasPassword => _passwordHash is { Length: > 0 };
 
-    public PasswordVerificationResult VerifyPassword(IPasswordHasher passwordHasher, string password)
+    public PasswordVerificationResult VerifyPassword(IHashingService hashingService, string password)
     {
-        Guard.AgainstNull(passwordHasher);
+        Guard.AgainstNull(hashingService);
 
         return HasPassword
-            ? passwordHasher.Verify(_passwordHash!, password)
+            ? hashingService.VerifyPassword(_passwordHash!, password)
             : PasswordVerificationResult.Failed;
     }
 

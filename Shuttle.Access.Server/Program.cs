@@ -121,7 +121,6 @@ internal class Program
                     .AddParticipantsFrom(typeof(SessionRequest).Assembly)
                     .Services
                     .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
-                    .AddSingleton<IHashingService, HashingService>()
                     .AddSingleton<IHostedService, ServerHostedService>();
             })
             .Build()

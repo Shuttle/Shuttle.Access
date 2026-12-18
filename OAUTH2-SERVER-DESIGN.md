@@ -44,7 +44,7 @@ The changes follow the existing mono-repo projects; no new package is strictly r
 
 | Project | Additions |
 | --- | --- |
-| `Shuttle.Access` | `Client` aggregate + `Events/Client.v1/*`; `IPasswordHasher` / `PasswordHasher`; `Query/Client` + `IClientQuery`; `AccessPermissions.Clients.*` |
+| `Shuttle.Access` | `Client` aggregate + `Events/Client.v1/*`; password hashing on `IHashingService`; `Query/Client` + `IClientQuery`; `AccessPermissions.Clients.*` |
 | `Shuttle.Access.Application` | `Register/Set/Remove…Client` participants; `SessionRequest.UseAuthorizationServer(...)` |
 | `Shuttle.Access.Messages` | `v1` client commands/events; `SessionDeleted` gains `ClientId` (optional) |
 | `Shuttle.Access.EventProcessing` | `ClientHandler` projection → OpenIddict application store |
@@ -119,7 +119,7 @@ services.AddOpenIddict()
             .UseDbContext<AccessDbContext>()
             .ReplaceDefaultEntities<Guid>();
 
-        // Client secrets are verified with Shuttle.Access's own IPasswordHasher (see §8).
+        // Client secrets are verified with Shuttle.Access's own IHashingService.VerifyPassword (see §8).
         options.ReplaceApplicationManager(typeof(AccessApplicationManager<>));
     })
     .AddServer(options =>
@@ -237,7 +237,7 @@ Quartz integration.
 | `PostLogoutRedirectUriAdded` / `PostLogoutRedirectUriRemoved` | `Uri` |
 | `GrantTypeAdded` / `GrantTypeRemoved` | `GrantType` |
 | `ScopeAdded` / `ScopeRemoved` | `Scope` |
-| `SecretSet` | `SecretHash` (already hashed with `IPasswordHasher`), `DateSet`, `ExpiryDate?` |
+| `SecretSet` | `SecretHash` (already hashed with `IHashingService.HashPassword`), `DateSet`, `ExpiryDate?` |
 | `JsonWebKeySetSet` | `Jwks` (public keys only, for `private_key_jwt`) |
 | `Activated` / `Deactivated` / `Removed` | — |
 
@@ -298,15 +298,19 @@ fixed secret; the validator refuses fixed secrets outside development.
 
 ## 8. Credential hashing (prerequisite) — implemented in phase 1
 
-`IPasswordHasher` (`Shuttle.Access`) is used for identity passwords now, and is intended for client secrets as well:
+Password hashing lives on the existing `IHashingService` (`Shuttle.Access`), next to the fast `Sha256` used for session
+tokens. It is used for identity passwords now, and is intended for client secrets as well:
 
 ```c#
-public interface IPasswordHasher
+public interface IHashingService
 {
-    byte[] Hash(string password);
-    PasswordVerificationResult Verify(byte[] passwordHash, string password); // Failed | Success | SuccessRehashNeeded
+    byte[] HashPassword(string password);
+    byte[] Sha256(string value);
+    PasswordVerificationResult VerifyPassword(byte[] passwordHash, string password); // Failed | Success | SuccessRehashNeeded
 }
 ```
+
+`HashingService` takes an optional `IOptions<AccessOptions>`, for the iteration count. It is registered by `AddAccess()`.
 
 - **Format:** a self-describing 53-byte value: `0x01` (PBKDF2-HMAC-SHA512), a big-endian `uint32` iteration count, a
   16-byte random salt and a 32-byte derived key. It uses `Rfc2898DeriveBytes.Pbkdf2` and
@@ -320,7 +324,7 @@ public interface IPasswordHasher
 - **Iteration count:** `AccessOptions.PasswordHashIterations` defaults to 210,000, with a minimum of 100,000. Hashes
   made with fewer iterations are also upgraded on sign-in.
 - **Domain:** `Identity.PasswordMatches(byte[])` has been replaced by
-  `Identity.VerifyPassword(IPasswordHasher, string)`.
+  `Identity.VerifyPassword(IHashingService, string)`.
 - **Generated passwords:**
   - they are no longer persisted or published;
   - `Identity.Register(...)` and `Application.RegisterIdentity` no longer take one;
@@ -541,7 +545,7 @@ with the `shuttle-portal` client for interactive testing.
 ## 15. Testing
 
 - **Unit** (`Shuttle.Access.Tests`, NUnit, `…Fixture`):
-  - `PasswordHasherFixture`: round trip, legacy SHA-256 detection, rehash flag, timing-safe compare path;
+  - `HashingServiceFixture`: round trip, legacy SHA-256 detection, rehash flag, timing-safe compare path;
   - `ClientFixture`: aggregate invariants (redirect URI rules, public vs confidential, `client_credentials` needs an
     identity);
   - `AuthorizationServerOptionsValidatorFixture`: development-in-production refusal, issuer rules;
@@ -561,7 +565,7 @@ with the `shuttle-portal` client for interactive testing.
 
 | Phase | Scope | Exit criteria |
 | --- | --- | --- |
-| 1. Hardening (**done**) | `IPasswordHasher` (self-describing hash, no new events) + rehash-on-login; `GeneratedPassword` removal; activation checks; rate limit + lockout; CORS; default-admin check; SQL OAuth grant repository; `JwtService` fixes | All existing tests green; new fixtures green |
+| 1. Hardening (**done**) | Password hashing on `IHashingService` (self-describing hash, no new events) + rehash-on-login; `GeneratedPassword` removal; activation checks; rate limit + lockout; CORS; default-admin check; SQL OAuth grant repository; `JwtService` fixes | All existing tests green; new fixtures green |
 | 2. Clients | `Client` aggregate, events, projection, query, endpoints, contracts, Portal client screens, seeding | Clients manageable end-to-end in both consistency modes |
 | 3. Machine-to-machine | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
 | 4. Interactive | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |

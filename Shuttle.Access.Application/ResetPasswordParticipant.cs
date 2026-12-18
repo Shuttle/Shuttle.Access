@@ -4,11 +4,11 @@ using Shuttle.Recall;
 
 namespace Shuttle.Access.Application;
 
-public class ResetPasswordParticipant(IPasswordHasher passwordHasher, IEventStore eventStore, IIdentityQuery identityQuery)
+public class ResetPasswordParticipant(IHashingService hashingService, IEventStore eventStore, IIdentityQuery identityQuery)
     : IParticipant<ResetPassword>
 {
     private readonly IEventStore _eventStore = Guard.AgainstNull(eventStore);
-    private readonly IPasswordHasher _passwordHasher = Guard.AgainstNull(passwordHasher);
+    private readonly IHashingService _hashingService = Guard.AgainstNull(hashingService);
     private readonly IIdentityQuery _identityQuery = Guard.AgainstNull(identityQuery);
 
     public async Task HandleAsync(ResetPassword message, CancellationToken cancellationToken = default)
@@ -32,7 +32,7 @@ public class ResetPasswordParticipant(IPasswordHasher passwordHasher, IEventStor
             throw new ApplicationException(Access.Resources.InvalidCredentialsException);
         }
 
-        stream.Add(identity.SetPassword(_passwordHasher.Hash(message.Password)));
+        stream.Add(identity.SetPassword(_hashingService.HashPassword(message.Password)));
 
         await _eventStore.SaveAsync(stream, builder => builder.Audit(message.AuditTenantId, message.AuditIdentityName), cancellationToken);
     }

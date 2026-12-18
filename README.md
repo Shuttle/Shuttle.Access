@@ -243,7 +243,7 @@ name, and may since have diverged from `IdentityName` if the identity was rename
 
 ## Password hashing
 
-Passwords are hashed with PBKDF2-HMAC-SHA512 using a random 16-byte salt per hash (`IPasswordHasher`).  The hash is
+Passwords are hashed with PBKDF2-HMAC-SHA512 using a random 16-byte salt per hash (`IHashingService.HashPassword`/`VerifyPassword`).  The hash is
 self-describing, so it is stored in the existing `PasswordHash` event and message properties without a new event
 version.  Hashes created before this scheme (unsalted SHA-256) are still accepted and are replaced by a new hash on the
 identity's next successful sign-in, as are hashes created with fewer than `PasswordHashIterations` iterations.

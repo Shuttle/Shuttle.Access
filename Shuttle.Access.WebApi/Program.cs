@@ -139,7 +139,6 @@ public class Program
             .AddSingleton<IValidateOptions<AccessAuthenticationOptions>, AccessAuthenticationOptionsValidator>()
             .AddSingleton<IJwtService, JwtService>()
             .AddHttpClient()
-            .AddSingleton<IHashingService, HashingService>()
             .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
             .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
             .AddAccess(options =>

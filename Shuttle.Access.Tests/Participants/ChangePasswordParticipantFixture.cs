@@ -16,15 +16,14 @@ public class ChangePasswordParticipantFixture
         var changePassword = ChangePassword.UseToken(Guid.NewGuid(), "new-password", Guid.NewGuid(), "audit-identity-name");
         var eventStore = new FixtureEventStore();
         var sessionQuery = new Mock<ISessionQuery>();
-        var hashingService = new HashingService();
+        var hashingService = new HashingService(Options.Create(new AccessOptions()));
         var sessionTokenHash = Convert.ToHexString(hashingService.Sha256(changePassword.Token!.Value.ToString("D")));
-        var passwordHasher = new PasswordHasher(Options.Create(new AccessOptions()));
 
         var session = new Query.Session { Tokens = [new() {TokenHash = sessionTokenHash}] };
 
         sessionQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Session.Specification>(), CancellationToken.None)).ReturnsAsync([session]);
 
-        var participant = new ChangePasswordParticipant(hashingService, passwordHasher, sessionQuery.Object, eventStore);
+        var participant = new ChangePasswordParticipant(hashingService, sessionQuery.Object, eventStore);
 
         (await eventStore.GetAsync(session.IdentityId)).Add(new Registered
         {
@@ -38,6 +37,6 @@ public class ChangePasswordParticipantFixture
         var @event = eventStore.FindEvent<PasswordSet>(session.IdentityId);
 
         Assert.That(@event, Is.Not.Null);
-        Assert.That(passwordHasher.Verify(@event!.PasswordHash, changePassword.NewPassword), Is.EqualTo(PasswordVerificationResult.Success));
+        Assert.That(hashingService.VerifyPassword(@event!.PasswordHash, changePassword.NewPassword), Is.EqualTo(PasswordVerificationResult.Success));
     }
 }

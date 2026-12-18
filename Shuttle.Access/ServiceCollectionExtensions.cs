@@ -25,7 +25,7 @@ public static class ServiceCollectionExtensions
             // `AddDistributedMemoryCache` only registers an `IDistributedCache` when none has been registered, so a
             // shared cache (SQL Server, Redis) registered by the host is used for lockout across instances.
             services.AddDistributedMemoryCache();
-            services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+            services.TryAddSingleton<IHashingService, HashingService>();
             services.TryAddSingleton<ISignInLockout, SignInLockout>();
 
             return builder;

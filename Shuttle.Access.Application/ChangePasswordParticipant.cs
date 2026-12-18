@@ -4,12 +4,11 @@ using Shuttle.Recall;
 
 namespace Shuttle.Access.Application;
 
-public class ChangePasswordParticipant(IHashingService hashingService, IPasswordHasher passwordHasher, ISessionQuery sessionQuery, IEventStore eventStore)
+public class ChangePasswordParticipant(IHashingService hashingService, ISessionQuery sessionQuery, IEventStore eventStore)
     : IParticipant<ChangePassword>
 {
     private readonly IEventStore _eventStore = Guard.AgainstNull(eventStore);
     private readonly IHashingService _hashingService = Guard.AgainstNull(hashingService);
-    private readonly IPasswordHasher _passwordHasher = Guard.AgainstNull(passwordHasher);
     private readonly ISessionQuery _sessionRepository = Guard.AgainstNull(sessionQuery);
 
     public async Task HandleAsync(ChangePassword message, CancellationToken cancellationToken = default)
@@ -42,7 +41,7 @@ public class ChangePasswordParticipant(IHashingService hashingService, IPassword
         }
 
         stream.Apply(user);
-        stream.Add(user.SetPassword(_passwordHasher.Hash(message.NewPassword)));
+        stream.Add(user.SetPassword(_hashingService.HashPassword(message.NewPassword)));
 
         await _eventStore.SaveAsync(stream, builder => builder.Audit(message), cancellationToken).ConfigureAwait(false);
     }

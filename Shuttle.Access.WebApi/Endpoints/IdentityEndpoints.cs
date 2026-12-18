@@ -382,7 +382,7 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Post(ISessionContext sessionContext, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPasswordHasher passwordHasher, [FromBody] RegisterIdentity message, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> Post(ISessionContext sessionContext, ITenantQuery tenantQuery, IRoleQuery roleQuery, IHashingService hashingService, [FromBody] RegisterIdentity message, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(message);
 
@@ -424,7 +424,7 @@ public static class IdentityEndpoints
 
         // the caller may supply the id, so that it may use the same id for its own records of the identity
         var identityId = message.Id is { } id && id != Guid.Empty ? id : Guid.NewGuid();
-        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : passwordHasher.Hash(message.Password);
+        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : hashingService.HashPassword(message.Password);
 
         await messageDispatcher.DispatchAsync(
             () => new Messages.v1.RegisterIdentity

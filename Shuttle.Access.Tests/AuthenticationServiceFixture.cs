@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -47,7 +47,7 @@ public class AuthenticationServiceFixture
             options,
             eventStore,
             idKeyRepository.Object,
-            new PasswordHasher(options),
+            new HashingService(options),
             new SignInLockout(options, new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()))));
 
         return (service, eventStore, id);
@@ -65,13 +65,13 @@ public class AuthenticationServiceFixture
         var passwordSet = eventStore.FindEvent<PasswordSet>(id);
 
         Assert.That(passwordSet, Is.Not.Null);
-        Assert.That(new PasswordHasher(Options.Create(AccessOptions)).Verify(passwordSet!.PasswordHash, Password), Is.EqualTo(PasswordVerificationResult.Success));
+        Assert.That(new HashingService(Options.Create(AccessOptions)).VerifyPassword(passwordSet!.PasswordHash, Password), Is.EqualTo(PasswordVerificationResult.Success));
     }
 
     [Test]
     public async Task Should_not_rehash_a_current_password_hash_async()
     {
-        var (service, eventStore, id) = await GetServiceAsync(new PasswordHasher(Options.Create(AccessOptions)).Hash(Password));
+        var (service, eventStore, id) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password));
 
         Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Authenticated, Is.True);
         Assert.That(eventStore.FindEvent<PasswordSet>(id), Is.Null);
@@ -80,7 +80,7 @@ public class AuthenticationServiceFixture
     [Test]
     public async Task Should_not_authenticate_an_identity_that_has_not_been_activated_async()
     {
-        var (service, _, _) = await GetServiceAsync(new PasswordHasher(Options.Create(AccessOptions)).Hash(Password), false);
+        var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password), false);
 
         Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Authenticated, Is.False);
     }
@@ -88,7 +88,7 @@ public class AuthenticationServiceFixture
     [Test]
     public async Task Should_refuse_even_the_correct_password_once_locked_out_async()
     {
-        var (service, _, _) = await GetServiceAsync(new PasswordHasher(Options.Create(AccessOptions)).Hash(Password));
+        var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password));
 
         Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Authenticated, Is.False);
         Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Authenticated, Is.False);
