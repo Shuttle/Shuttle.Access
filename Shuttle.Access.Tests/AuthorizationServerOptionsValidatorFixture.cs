@@ -108,4 +108,24 @@ public class AuthorizationServerOptionsValidatorFixture
 
         Assert.That(GetValidator().Validate(null, options).Failed, Is.True);
     }
+
+    [Test]
+    public void Should_refuse_non_positive_lifetimes()
+    {
+        foreach (var configure in new Action<AuthorizationServerOptions>[]
+                 {
+                     options => options.AuthorizationCodeLifetime = TimeSpan.Zero,
+                     options => options.IdentityTokenLifetime = TimeSpan.Zero,
+                     options => options.RefreshTokenLifetime = TimeSpan.Zero,
+                     options => options.RefreshTokenReuseLeeway = TimeSpan.FromSeconds(-1),
+                     options => options.SignIn.CookieName = " "
+                 })
+        {
+            var options = GetDevelopmentOptions();
+
+            configure(options);
+
+            Assert.That(GetValidator().Validate(null, options).Failed, Is.True);
+        }
+    }
 }

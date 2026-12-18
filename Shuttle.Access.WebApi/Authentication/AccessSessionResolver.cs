@@ -95,6 +95,17 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, IOptio
                 return SessionResolutionResult.Failure(reason ?? authenticateResult.Failure?.Message ?? Access.Resources.InvalidAuthorizationHeader);
             }
 
+            // a token issued for a session (every token this server issues) is only valid while that session exists, so
+            // that deleting the session ends access at once rather than when the token expires
+            if (authenticateResult.Principal.FindSessionId() is { } sessionId)
+            {
+                var tokenSession = await FindAsync(new Session.Specification().AddId(sessionId), cancellationToken);
+
+                return tokenSession == null
+                    ? SessionResolutionResult.Failure(Access.Resources.SessionEnded)
+                    : SessionResolutionResult.Authenticated(tokenSession, tenantId);
+            }
+
             identityName = authenticateResult.Principal.FindFirst(Claims.Name)?.Value ?? string.Empty;
         }
         else

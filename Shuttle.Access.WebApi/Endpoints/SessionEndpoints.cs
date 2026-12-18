@@ -16,27 +16,9 @@ namespace Shuttle.Access.WebApi;
 
 public static class SessionEndpoints
 {
-    private static async Task<IResult> Delete(ISessionContext sessionContext, IBus bus, ISessionQuery sessionQuery, ISessionCache sessionCache, Guid sessionId, CancellationToken cancellationToken)
+    private static async Task<IResult> Delete(ISessionTerminationService sessionTerminationService, Guid sessionId, CancellationToken cancellationToken)
     {
-        using (var tx = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
-        {
-            var specification = new Session.Specification().AddId(sessionId);
-            var session = (await sessionQuery.SearchAsync(specification, cancellationToken)).FirstOrDefault();
-
-            if (session != null && await sessionQuery.RemoveAsync(specification, cancellationToken) > 0)
-            {
-                sessionCache.Flush(session.IdentityId);
-
-                await bus.PublishAsync(new SessionDeleted
-                {
-                    Id = session.Id,
-                    IdentityId = session.IdentityId,
-                    IdentityName = session.IdentityName
-                }, cancellationToken);
-            }
-
-            tx.Complete();
-        }
+        await sessionTerminationService.TerminateAsync(sessionId, cancellationToken);
 
         return Results.Ok();
     }
@@ -62,7 +44,7 @@ public static class SessionEndpoints
         return Results.Ok();
     }
 
-    private static async Task<IResult> DeleteSelf(IBus bus, ISessionQuery sessionQuery, ISessionCache sessionCache, HttpContext httpContext, CancellationToken cancellationToken)
+    private static async Task<IResult> DeleteSelf(ISessionTerminationService sessionTerminationService, HttpContext httpContext, CancellationToken cancellationToken)
     {
         var sessionId = httpContext.FindSessionId();
         var tenantId = httpContext.FindTenantId();
@@ -72,29 +54,37 @@ public static class SessionEndpoints
             return Results.BadRequest();
         }
 
-        using (var tx = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
-        {
-            var session = (await sessionQuery.SearchAsync(new Session.Specification().AddId(sessionId.Value), cancellationToken)).FirstOrDefault();
-
-            if (session != null)
-            {
-                if (await sessionQuery.RemoveAsync(new Session.Specification().AddId(session.Id), cancellationToken) > 0)
-                {
-                    sessionCache.Flush(session.IdentityId);
-
-                    await bus.PublishAsync(new SessionDeleted
-                    {
-                        Id = session.Id,
-                        IdentityId = session.IdentityId,
-                        IdentityName = session.IdentityName
-                    }, cancellationToken);
-                }
-            }
-
-            tx.Complete();
-        }
+        await sessionTerminationService.TerminateAsync(sessionId.Value, cancellationToken);
 
         return Results.Ok();
+    }
+
+    /// <summary>
+    ///     The active tenants of the caller's identity, for callers that did not register their session through
+    ///     `POST /v1/sessions` (which returns them), e.g. those signed in through the authorization server.
+    /// </summary>
+    private static async Task<IResult> GetSelfTenants(IIdentityQuery identityQuery, HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        var sessionId = httpContext.FindSessionId();
+        var identityName = httpContext.FindIdentityName();
+
+        if (sessionId == null || string.IsNullOrWhiteSpace(identityName))
+        {
+            return Results.Unauthorized();
+        }
+
+        var identity = (await identityQuery.SearchAsync(new Query.Identity.Specification().WithName(identityName).IncludeTenants(), cancellationToken)).SingleOrDefault();
+
+        return Results.Ok((identity?.Tenants ?? [])
+            .Where(item => item.Status == TenantStatus.Active)
+            .Select(item => new Contracts.v1.Tenant
+            {
+                Id = item.Id,
+                Name = item.Name,
+                Status = (int)item.Status,
+                StatusName = item.Status.ToString()
+            })
+            .ToList());
     }
 
     private static async Task<IResult> GetSelf(IOptions<AccessOptions> accessOptions, IHashingService hashingService, ISessionContext sessionContext, ISessionCache sessionCache, ISessionQuery sessionQuery, IMediator mediator, HttpContext httpContext, CancellationToken cancellationToken)
@@ -228,6 +218,11 @@ public static class SessionEndpoints
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/sessions/self", GetSelf)
+            .WithTags("Sessions")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1);
+
+        app.MapGet("/v{version:apiVersion}/sessions/self/tenants", GetSelfTenants)
             .WithTags("Sessions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);

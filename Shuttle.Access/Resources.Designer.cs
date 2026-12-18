@@ -545,5 +545,14 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("ValueAlreadySetException", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The session has ended..
+        /// </summary>
+        public static string SessionEnded {
+            get {
+                return ResourceManager.GetString("SessionEnded", resourceCulture);
+            }
+        }
     }
 }

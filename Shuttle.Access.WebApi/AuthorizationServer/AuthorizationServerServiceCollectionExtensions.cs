@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.SqlServer;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Shuttle.Access.WebApi;
 
@@ -10,8 +12,9 @@ public static class AuthorizationServerServiceCollectionExtensions
     {
         /// <summary>
         ///     Registers the OAuth2 / OpenID Connect authorization server (OpenIddict) when
-        ///     `Shuttle:Access:AuthorizationServer:Enabled` is set: discovery, JSON Web Key Set, the client credentials grant
-        ///     at `/connect/token`, introspection and revocation.
+        ///     `Shuttle:Access:AuthorizationServer:Enabled` is set: discovery, JSON Web Key Set, the authorization code
+        ///     (with PKCE), refresh token and client credentials grants, userinfo, end-session, introspection and
+        ///     revocation, and the interactive sign-in pages on the issuer's origin.
         /// </summary>
         public IServiceCollection AddAccessAuthorizationServer(IConfiguration configuration)
         {
@@ -24,12 +27,44 @@ public static class AuthorizationServerServiceCollectionExtensions
             services.AddOptions<AuthorizationServerOptions>().Bind(section).ValidateOnStart();
             services.AddSingleton<IValidateOptions<AuthorizationServerOptions>, AuthorizationServerOptionsValidator>();
 
+            services.TryAddScoped<IAuthorizationRevocationService, NullAuthorizationRevocationService>();
+            services.TryAddScoped<ISessionTerminationService, SessionTerminationService>();
+
             if (!options.Enabled)
             {
                 return services;
             }
 
             services.TryAddSingleton(TimeProvider.System);
+
+            services.Replace(ServiceDescriptor.Scoped<IAuthorizationRevocationService, AuthorizationRevocationService>());
+
+            var development = options.Development;
+            var allowHttp = development.Enabled && development.AllowHttp;
+
+            services.AddRazorPages();
+
+            services.AddAuthentication()
+                .AddCookie(AuthorizationServerDefaults.SignInScheme, cookieOptions =>
+                {
+                    // the `__Host-` prefix is only accepted by browsers over `https`
+                    cookieOptions.Cookie.Name = allowHttp && options.SignIn.CookieName.StartsWith("__Host-", StringComparison.Ordinal)
+                        ? options.SignIn.CookieName["__Host-".Length..]
+                        : options.SignIn.CookieName;
+                    cookieOptions.Cookie.HttpOnly = true;
+                    cookieOptions.Cookie.Path = "/";
+                    cookieOptions.Cookie.SameSite = SameSiteMode.Lax;
+                    cookieOptions.Cookie.SecurePolicy = allowHttp ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+                    cookieOptions.LoginPath = AuthorizationServerDefaults.SignInPath;
+                    cookieOptions.LogoutPath = AuthorizationServerDefaults.SignOutPath;
+                    cookieOptions.SlidingExpiration = true;
+                });
+
+            services.AddOptions<CookieAuthenticationOptions>(AuthorizationServerDefaults.SignInScheme)
+                .Configure<IOptions<AccessOptions>>((cookieOptions, accessOptions) =>
+                {
+                    cookieOptions.ExpireTimeSpan = accessOptions.Value.SessionDuration;
+                });
 
             services.AddOpenIddict()
                 .AddCore(builder =>
@@ -49,20 +84,35 @@ public static class AuthorizationServerServiceCollectionExtensions
                     }
 
                     builder
-                        .SetTokenEndpointUris("connect/token")
+                        .SetAuthorizationEndpointUris(ConnectEndpoints.AuthorizePath[1..])
+                        .SetTokenEndpointUris(ConnectEndpoints.TokenPath[1..])
+                        .SetUserInfoEndpointUris(ConnectEndpoints.UserInfoPath[1..])
+                        .SetEndSessionEndpointUris(ConnectEndpoints.EndSessionPath[1..])
                         .SetIntrospectionEndpointUris("connect/introspect")
                         .SetRevocationEndpointUris("connect/revoke");
 
-                    builder.AllowClientCredentialsFlow();
+                    builder
+                        .AllowAuthorizationCodeFlow()
+                        .AllowRefreshTokenFlow()
+                        .AllowClientCredentialsFlow()
+                        .RequireProofKeyForCodeExchange();
 
-                    builder.RegisterScopes(AccessScopes.Access);
+                    builder.RegisterScopes(Scopes.OpenId, Scopes.Profile, Scopes.OfflineAccess, AccessScopes.Access);
 
-                    builder.SetAccessTokenLifetime(options.AccessTokenLifetime);
+                    builder
+                        .SetAuthorizationCodeLifetime(options.AuthorizationCodeLifetime)
+                        .SetAccessTokenLifetime(options.AccessTokenLifetime)
+                        .SetIdentityTokenLifetime(options.IdentityTokenLifetime)
+                        .SetRefreshTokenLifetime(options.RefreshTokenLifetime)
+                        .SetRefreshTokenReuseLeeway(options.RefreshTokenReuseLeeway);
+
+                    if (options.UseReferenceRefreshTokens)
+                    {
+                        builder.UseReferenceRefreshTokens();
+                    }
 
                     // access tokens are signed JWTs that resource servers validate against the JSON Web Key Set
                     builder.DisableAccessTokenEncryption();
-
-                    var development = options.Development;
 
                     if (development.Enabled && development.UseDevelopmentCertificates)
                     {
@@ -85,9 +135,13 @@ public static class AuthorizationServerServiceCollectionExtensions
                         }
                     }
 
-                    var aspNetCore = builder.UseAspNetCore().EnableTokenEndpointPassthrough();
+                    var aspNetCore = builder.UseAspNetCore()
+                        .EnableAuthorizationEndpointPassthrough()
+                        .EnableTokenEndpointPassthrough()
+                        .EnableUserInfoEndpointPassthrough()
+                        .EnableEndSessionEndpointPassthrough();
 
-                    if (development.Enabled && development.AllowHttp)
+                    if (allowHttp)
                     {
                         aspNetCore.DisableTransportSecurityRequirement();
                     }

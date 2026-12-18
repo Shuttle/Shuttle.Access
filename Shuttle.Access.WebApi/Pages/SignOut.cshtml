@@ -1,0 +1,26 @@
+@page "/signout"
+@model SignOutModel
+@{
+    ViewData["Title"] = "Sign out";
+}
+
+@if (Model.SignedOut)
+{
+    <h1>Signed out</h1>
+    <p class="muted">You have been signed out of Shuttle Access.</p>
+    <a class="button secondary" href="@AuthorizationServerDefaults.SignInPath">Sign in</a>
+}
+else
+{
+    <h1>Sign out</h1>
+    <p>Do you want to sign out of Shuttle Access@(Model.IdentityName == null ? "" : $" ({Model.IdentityName})")?</p>
+
+    <form method="post" action="@ConnectEndpoints.EndSessionPath">
+        @Html.AntiForgeryToken()
+        @foreach (var parameter in Model.Parameters)
+        {
+            <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+        }
+        <button type="submit" name="@ConnectEndpoints.ConfirmField" value="true">Sign out</button>
+    </form>
+}

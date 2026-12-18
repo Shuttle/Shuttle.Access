@@ -1,0 +1,29 @@
+@page "/consent"
+@model ConsentModel
+@{
+    ViewData["Title"] = "Allow access";
+}
+
+<h1>Allow access</h1>
+<p><strong>@Model.ClientName</strong> would like to access your Shuttle Access account (<strong>@Model.IdentityName</strong>).</p>
+
+@if (Model.Scopes.Count > 0)
+{
+    <p class="muted">It is asking for:</p>
+    <ul>
+        @foreach (var scope in Model.Scopes)
+        {
+            <li>@scope</li>
+        }
+    </ul>
+}
+
+<form method="post" action="@Model.Action">
+    @Html.AntiForgeryToken()
+    @foreach (var parameter in Model.Parameters)
+    {
+        <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+    }
+    <button type="submit" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentAccept">Allow</button>
+    <button type="submit" class="secondary" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentDeny">Deny</button>
+</form>

@@ -606,9 +606,35 @@ with the `shuttle-portal` client for interactive testing.
 | 1. Hardening (**done**) | Password hashing on `IHashingService` (self-describing hash, no new events) + rehash-on-login; `GeneratedPassword` removal; activation checks; rate limit + lockout; CORS; default-admin check; SQL OAuth grant repository; `JwtService` fixes | All existing tests green; new fixtures green |
 | 2. Clients (**done**) | `Client` aggregate, events, projection, query, endpoints, contracts, Portal client screens, seeding | Clients manageable end-to-end in both consistency modes |
 | 3. Machine-to-machine (**done**) | OpenIddict server: discovery, JWKS, `/connect/token` client credentials, introspection, revocation, pruning; `UseClientCredentialsAuthenticationProvider` | A downstream API secured with **unchanged** `Shuttle.Access.AspNetCore` accepts a client-credentials token |
-| 4. Interactive | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |
+| 4. Interactive (**done**) | Sign-in Razor Pages, upstream providers via issuer, authorize, refresh, userinfo, end-session; session ↔ authorization linkage; Portal on code + PKCE | Portal signs in and out via OIDC; session deletion logs out everywhere |
 | 5. Resource servers | `Local` validation mode with event-driven revocation; `AccessSessionResolver` `sid` resolution | Load test shows no per-request call to Access in `Local` mode |
 | 6. Production readiness | Key Vault certificates + rotation runbook, Data Protection key ring, conformance suite, Pendel documentation | Conformance profiles passed on staging |
+
+### Phase 4 as implemented
+
+The phase follows §9, §10 and §12, with these differences:
+
+- **Session ↔ authorization linkage** uses the subject and `sid` instead of a `SessionToken` row holding
+  `SHA256(authorizationId)`. An identity holds a single session (`UX_Session_IdentityId`), so:
+  - the authorize endpoint creates (or reuses) one permanent authorization per identity and client;
+  - the authorize and token endpoints refuse a `sid` whose session no longer exists, as does `AccessSessionResolver`
+    for the server's own access tokens (resolution by `sid` is therefore already in place, ahead of phase 5);
+  - `ISessionTerminationService` (used by `DELETE /v1/sessions/{id}`, `DELETE /v1/sessions/self` and
+    `/connect/endsession`) revokes by subject through `IAuthorizationRevocationService`. `DELETE /v1/sessions` (all
+    sessions) does not revoke, since the `sid` check already refuses every token issued for the deleted sessions.
+  - The client's session token is still registered (`SessionRequest(...).WithApplication(clientId).UseDirect()`), so
+    the sessions view lists the clients using a session.
+- **Lockout** reuses the phase 1 `ISignInLockout` (through `SessionRequest.UsePassword`) rather than a distributed
+  cache.
+- **Consent and sign-out confirmation** are posted, with the original request and an antiforgery token, back to
+  `/connect/authorize` and `/connect/endsession`, since only those endpoints can complete the OpenIddict request.
+- **Pushed authorization requests** are not enabled yet.
+- **Portal:** the access token is sent as `Bearer` to every API. Tokens live in memory only, so a reload goes through
+  `/connect/authorize` again, which returns at once while the issuer's sign-in cookie is valid (the original route is
+  restored). Tenants come from the new `GET /v1/sessions/self/tenants`; the issuer from
+  `ServerConfiguration.AuthorizationServerIssuer`. The Portal keeps the legacy sign-in while the server is disabled.
+- **Development seed:** `shuttle-portal` (public, `authorization_code` + `refresh_token`, redirect URI
+  `http://localhost:3005/signin-callback`) in `appsettings.Development.json`.
 
 ### Version impact (suggested, not applied)
 

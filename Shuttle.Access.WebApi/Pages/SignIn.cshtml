@@ -1,0 +1,52 @@
+@page "/signin"
+@model SignInModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+
+@if (Model.SignedInAs != null)
+{
+    <h1>Signed in</h1>
+    <p class="muted">You are signed in to Shuttle Access as <strong>@Model.SignedInAs</strong>.</p>
+    <a class="button secondary" href="@AuthorizationServerDefaults.SignOutPath">Sign out</a>
+}
+else
+{
+    <h1>Sign in</h1>
+    <p class="muted">Shuttle Access</p>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="error" role="alert">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.AllowPasswordAuthentication)
+    {
+        <form method="post">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <label asp-for="IdentityName">Identity name</label>
+            <input type="text" asp-for="IdentityName" autocomplete="username" autofocus required />
+            <label asp-for="Password">Password</label>
+            <input type="password" asp-for="Password" autocomplete="current-password" required />
+            <button type="submit">Sign in</button>
+        </form>
+    }
+
+    @if (Model.Providers.Count > 0)
+    {
+        @if (Model.AllowPasswordAuthentication)
+        {
+            <div class="separator">or</div>
+        }
+
+        @foreach (var provider in Model.Providers)
+        {
+            <a class="button secondary" href="@Model.GetExternalUrl(provider)">Continue with @provider.DisplayName</a>
+        }
+    }
+
+    @if (!Model.AllowPasswordAuthentication && Model.Providers.Count == 0)
+    {
+        <p>No sign-in method has been configured.</p>
+    }
+}

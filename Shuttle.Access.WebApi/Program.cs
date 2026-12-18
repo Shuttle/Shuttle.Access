@@ -259,7 +259,12 @@ public class Program
 
         if (app.Services.GetRequiredService<IOptions<AuthorizationServerOptions>>().Value.Enabled)
         {
+            app.UseSignInPageHeaders();
+
             app.MapConnectEndpoints();
+            app.MapSignInEndpoints();
+            app.MapRazorPages()
+                .RequireRateLimiting(RateLimiting.SignInPolicyName);
         }
 
         app

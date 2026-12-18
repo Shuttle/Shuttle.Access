@@ -320,7 +320,10 @@ With `Shuttle:Access:AuthorizationServer:Enabled` the web API is also an OAuth2 
 | --- | --- |
 | `GET /.well-known/openid-configuration` | Discovery document |
 | `GET /.well-known/jwks` | JSON Web Key Set used to validate the access tokens |
-| `POST /connect/token` | Token endpoint; the `client_credentials` grant is supported |
+| `GET/POST /connect/authorize` | Authorization endpoint: the authorization code flow, with PKCE required |
+| `POST /connect/token` | Token endpoint: the `authorization_code`, `refresh_token` and `client_credentials` grants |
+| `GET/POST /connect/userinfo` | `sub`, plus `name` and `preferred_username` with the `profile` scope |
+| `GET/POST /connect/endsession` | Signs out: ends the session and redirects to a registered post-logout redirect URI |
 | `POST /connect/introspect` | Token introspection, for confidential clients |
 | `POST /connect/revoke` | Token revocation |
 
@@ -340,6 +343,32 @@ grant_type=client_credentials&scope=access
 The web API validates its own tokens in-process, so `Authorization: Bearer {access_token}` works on every endpoint
 and, unchanged, in every application secured by `Shuttle.Access.AspNetCore`.  Expired and revoked tokens and
 authorizations are pruned periodically.
+
+### Interactive sign-in
+
+Users sign in on the issuer's own origin, so neither credentials nor the sign-in cookie are ever handled by a client:
+
+| Page | Purpose |
+| --- | --- |
+| `/signin` | Identity name and password (while `Api:AllowPasswordAuthentication` is set) and a button per configured `Shuttle:OAuth` provider (`/signin/external/{provider}`, returning to `/signin/callback`) |
+| `/consent` | Asks for consent for a client registered with the `Explicit` consent type; the answer is remembered as a permanent authorization |
+| `/signout` | Confirms a sign-out requested without an `id_token_hint`, and reports a completed sign-out |
+
+- The sign-in is remembered in the `Shuttle:Access:AuthorizationServer:SignIn:CookieName` cookie (`HttpOnly`,
+  `SameSite=Lax`, `Secure` outside development), which expires with `AccessOptions.SessionDuration` (sliding).
+- The password sign-in uses the usual checks (lockout after repeated failures, activation) and always reports the same
+  error; the pages are rate limited with the sign-in policy and served with a strict content security policy.
+- An upstream provider's redirect URI is `{Issuer}signin/callback`, which has to be registered with that provider.
+  Unknown identities are registered when `Api:OAuthRegisterUnknownIdentities` is set.
+- Each identity holds a single session, and every token and the sign-in cookie carry its id (`sid`).  Deleting the
+  session — `DELETE /v1/sessions/{id}`, `DELETE /v1/sessions/self` or signing out through `/connect/endsession` —
+  revokes the identity's authorizations and tokens, refuses the next refresh (`invalid_grant`), stops the web API from
+  accepting its access tokens and requires a new sign-in: the identity is signed out everywhere.
+- A session registered through the authorization server holds a session token per client (its `Application` is the
+  client id), so the sessions view shows the clients a session is used by.
+- `GET /v1/sessions/self/tenants` returns the caller's active tenants, and `GET /v1/server/configuration` returns the
+  `AuthorizationServerIssuer` while the server is enabled.  The Portal uses both to sign in with the authorization code
+  flow (client id `VITE_ACCESS_CLIENT_ID`, by default `shuttle-portal`) instead of posting credentials.
 
 ## Consistency
 
@@ -478,6 +507,12 @@ Each entry in `Issuers` additionally accepts:
 | `Enabled` | `false` | Enables the [authorization server](#authorization-server) |
 | `Issuer` | *(empty)* | Absolute issuer URI (e.g. `https://access.example.com/`); `https` unless `Development:AllowHttp` |
 | `AccessTokenLifetime` | `00:10:00` | Lifetime of issued access tokens; at most one hour outside development |
+| `AuthorizationCodeLifetime` | `00:01:00` | Lifetime of authorization codes |
+| `IdentityTokenLifetime` | `00:10:00` | Lifetime of identity tokens |
+| `RefreshTokenLifetime` | `14.00:00:00` | Lifetime of refresh tokens, which are rotated on every use |
+| `RefreshTokenReuseLeeway` | `00:00:30` | How long a redeemed refresh token may be redeemed again (e.g. by concurrent requests) |
+| `UseReferenceRefreshTokens` | `true` | Stores refresh tokens and hands out only a reference, so that they can be revoked |
+| `SignIn:CookieName` | `__Host-shuttle-access` | Name of the sign-in cookie; the `__Host-` prefix is dropped while `Development:AllowHttp` is set |
 | `SigningCertificates` | `[]` | Certificates that sign tokens; the first is used, the others are published for rotation |
 | `EncryptionCertificates` | `[]` | Certificates that encrypt tokens other than access tokens (which are signed JWTs) |
 | `PruneInterval` | `01:00:00` | How often expired and revoked tokens and authorizations are pruned; `00:00:00` disables pruning |

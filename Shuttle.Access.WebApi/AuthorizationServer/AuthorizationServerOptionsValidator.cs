@@ -62,6 +62,29 @@ public class AuthorizationServerOptionsValidator(IHostEnvironment hostEnvironmen
             failures.Add($"'{section}:{nameof(AuthorizationServerOptions.AccessTokenLifetime)}' may not exceed 1 hour outside development.");
         }
 
+        foreach (var (lifetime, propertyName) in new[]
+                 {
+                     (options.AuthorizationCodeLifetime, nameof(AuthorizationServerOptions.AuthorizationCodeLifetime)),
+                     (options.IdentityTokenLifetime, nameof(AuthorizationServerOptions.IdentityTokenLifetime)),
+                     (options.RefreshTokenLifetime, nameof(AuthorizationServerOptions.RefreshTokenLifetime))
+                 })
+        {
+            if (lifetime <= TimeSpan.Zero)
+            {
+                failures.Add($"'{section}:{propertyName}' must be positive.");
+            }
+        }
+
+        if (options.RefreshTokenReuseLeeway < TimeSpan.Zero)
+        {
+            failures.Add($"'{section}:{nameof(AuthorizationServerOptions.RefreshTokenReuseLeeway)}' may not be negative.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.SignIn.CookieName))
+        {
+            failures.Add($"'{section}:SignIn:{nameof(AuthorizationServerSignInOptions.CookieName)}' is required.");
+        }
+
         if (options.PruneInterval < TimeSpan.Zero)
         {
             failures.Add($"'{section}:{nameof(AuthorizationServerOptions.PruneInterval)}' may not be negative.");

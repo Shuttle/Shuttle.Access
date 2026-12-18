@@ -10,9 +10,11 @@ public class AuthorizationServerOptions
     public const string SectionName = "Shuttle:Access:AuthorizationServer";
 
     public TimeSpan AccessTokenLifetime { get; set; } = TimeSpan.FromMinutes(10);
+    public TimeSpan AuthorizationCodeLifetime { get; set; } = TimeSpan.FromMinutes(1);
     public AuthorizationServerDevelopmentOptions Development { get; set; } = new();
     public bool Enabled { get; set; }
     public List<CertificateOptions> EncryptionCertificates { get; set; } = [];
+    public TimeSpan IdentityTokenLifetime { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>
     ///     The absolute issuer URI, which is always taken from configuration and never from the request.
@@ -29,7 +31,35 @@ public class AuthorizationServerOptions
     /// </summary>
     public TimeSpan PruneInterval { get; set; } = TimeSpan.FromHours(1);
 
+    public TimeSpan RefreshTokenLifetime { get; set; } = TimeSpan.FromDays(14);
+
+    /// <summary>
+    ///     How long a refresh token that has been redeemed may still be redeemed again (e.g. by concurrent requests);
+    ///     rotation otherwise makes each refresh token single-use.
+    /// </summary>
+    public TimeSpan RefreshTokenReuseLeeway { get; set; } = TimeSpan.FromSeconds(30);
+
+    public AuthorizationServerSignInOptions SignIn { get; set; } = new();
+
     public List<CertificateOptions> SigningCertificates { get; set; } = [];
+
+    /// <summary>
+    ///     Stores refresh tokens in the database and hands out only a reference to them, so that a refresh token can be
+    ///     revoked (e.g. when the session it belongs to is deleted).
+    /// </summary>
+    public bool UseReferenceRefreshTokens { get; set; } = true;
+}
+
+/// <summary>
+///     The interactive sign-in on the issuer's origin (`/signin`), which is remembered in a cookie.
+/// </summary>
+public class AuthorizationServerSignInOptions
+{
+    /// <summary>
+    ///     The name of the sign-in cookie.  The `__Host-` prefix requires `https`, so while
+    ///     `Development:AllowHttp` is set the prefix is dropped.
+    /// </summary>
+    public string CookieName { get; set; } = "__Host-shuttle-access";
 }
 
 public class AuthorizationServerDevelopmentOptions

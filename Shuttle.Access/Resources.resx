@@ -296,4 +296,7 @@
   <data name="ClientRedirectUriNotFoundException" xml:space="preserve">
     <value>Client '{0}' does not have redirect URI '{1}'.</value>
   </data>
+  <data name="SessionEnded" xml:space="preserve">
+    <value>The session has ended.</value>
+  </data>
 </root>
