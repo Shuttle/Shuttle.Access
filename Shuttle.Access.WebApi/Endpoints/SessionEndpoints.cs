@@ -217,6 +217,7 @@ public static class SessionEndpoints
             .Produces<List<Contracts.v1.Session>>();
 
         app.MapPost("/v{version:apiVersion}/sessions", Post)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("Sessions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);

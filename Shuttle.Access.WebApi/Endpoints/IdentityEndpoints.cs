@@ -64,7 +64,6 @@ public static class IdentityEndpoints
             DateRegistered = identity.DateRegistered,
             DateActivated = identity.DateActivated,
             RegisteredBy = identity.RegisteredBy,
-            GeneratedPassword = identity.GeneratedPassword ?? string.Empty,
             Roles = identity.Roles.Select(item => new Contracts.v1.Identity.Role
             {
                 Id = item.Id,
@@ -157,12 +156,14 @@ public static class IdentityEndpoints
             .RequireSystemPermission(AccessPermissions.Identities.Register);
 
         app.MapPatch("/v{version:apiVersion}/identities/password", PatchPassword)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
             .RequireSession();
 
         app.MapPatch("/v{version:apiVersion}/identities/password/reset", PatchPasswordReset)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
@@ -381,7 +382,7 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Post(ISessionContext sessionContext, ITenantQuery tenantQuery, IRoleQuery roleQuery, IHashingService hashingService, [FromBody] RegisterIdentity message, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> Post(ISessionContext sessionContext, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPasswordHasher passwordHasher, [FromBody] RegisterIdentity message, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         Guard.AgainstNull(message);
 
@@ -423,7 +424,7 @@ public static class IdentityEndpoints
 
         // the caller may supply the id, so that it may use the same id for its own records of the identity
         var identityId = message.Id is { } id && id != Guid.Empty ? id : Guid.NewGuid();
-        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : hashingService.Sha256(message.Password);
+        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : passwordHasher.Hash(message.Password);
 
         await messageDispatcher.DispatchAsync(
             () => new Messages.v1.RegisterIdentity
@@ -439,7 +440,7 @@ public static class IdentityEndpoints
                 TenantIds = tenantIds,
                 PasswordHash = passwordHash
             },
-            () => new Application.RegisterIdentity(identityId, message.Name, message.Description, string.Empty, passwordHash, sessionContext.Session.IdentityName, true, sessionContext.TenantId, sessionContext.Session.IdentityName)
+            () => new Application.RegisterIdentity(identityId, message.Name, message.Description, passwordHash, sessionContext.Session.IdentityName, true, sessionContext.TenantId, sessionContext.Session.IdentityName)
                 .AddRoleIds(roleIds)
                 .AddTenantIds(tenantIds),
             cancellationToken);

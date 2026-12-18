@@ -39,10 +39,6 @@ namespace Shuttle.Access.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<string>("GeneratedPassword")
-                        .HasMaxLength(65)
-                        .HasColumnType("nvarchar(65)");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(320)
@@ -111,6 +107,44 @@ namespace Shuttle.Access.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("IdentityTenant", "access");
+                });
+
+            modelBuilder.Entity("Shuttle.Access.SqlServer.Models.OAuthGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CodeChallenge")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CodeVerifier")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("DateRegistered")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ExpiryDate")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ProviderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "ExpiryDate" }, "IX_OAuthGrant_ExpiryDate");
+
+                    b.ToTable("OAuthGrant", "access");
                 });
 
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.Permission", b =>

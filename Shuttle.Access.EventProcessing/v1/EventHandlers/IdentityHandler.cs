@@ -148,8 +148,7 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             Name = context.Event.Name,
             Description = context.Event.Description,
             DateRegistered = context.Event.DateRegistered,
-            RegisteredBy = context.Event.RegisteredBy,
-            GeneratedPassword = context.Event.GeneratedPassword
+            RegisteredBy = context.Event.RegisteredBy
         });
 
         await _accessDbContext.SaveChangesAsync(cancellationToken);
@@ -161,7 +160,6 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             Id = context.PrimitiveEvent.Id,
             Name = context.Event.Name,
             RegisteredBy = context.Event.RegisteredBy,
-            GeneratedPassword = context.Event.GeneratedPassword,
             Activated = context.Event.Activated
         }, cancellationToken);
     }

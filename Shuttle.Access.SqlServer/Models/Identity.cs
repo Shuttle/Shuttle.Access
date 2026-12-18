@@ -16,9 +16,6 @@ public class Identity
     [StringLength(500)]
     public string Description { get; set; } = string.Empty;
 
-    [StringLength(65)]
-    public string? GeneratedPassword { get; set; }
-
     [Key]
     public Guid Id { get; set; }
 

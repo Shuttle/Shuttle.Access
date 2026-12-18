@@ -13,6 +13,22 @@ public class AccessOptions
     public TimeSpan SessionDuration { get; set; } = TimeSpan.FromHours(8);
     public TimeSpan SessionRenewalTolerance { get; set; } = TimeSpan.FromMinutes(15);
 
+    /// <summary>
+    ///     PBKDF2-HMAC-SHA512 iteration count used for new password hashes.  Hashes produced with fewer iterations (or
+    ///     legacy unsalted SHA-256 hashes) are replaced on the next successful sign-in.
+    /// </summary>
+    public int PasswordHashIterations { get; set; } = 210_000;
+
+    /// <summary>
+    ///     Number of consecutive failed password sign-ins after which the identity name is locked out.
+    /// </summary>
+    public int SignInMaxFailedAttempts { get; set; } = 5;
+
+    /// <summary>
+    ///     How long an identity name stays locked out once <see cref="SignInMaxFailedAttempts" /> is reached.
+    /// </summary>
+    public TimeSpan SignInLockoutDuration { get; set; } = TimeSpan.FromMinutes(15);
+
     public AsyncEvent<AuthenticationEventArgs> Authenticated { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationUnknownIdentity { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationFailed { get; set; } = new();

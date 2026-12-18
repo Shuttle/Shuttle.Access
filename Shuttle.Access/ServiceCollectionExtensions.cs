@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 
@@ -17,9 +18,15 @@ public static class ServiceCollectionExtensions
             services.AddOptions<AccessOptions>().Configure(options =>
             {
                 configureOptions?.Invoke(options);
-            });
+            }).ValidateOnStart();
 
             services.AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsValidator>();
+
+            // `AddDistributedMemoryCache` only registers an `IDistributedCache` when none has been registered, so a
+            // shared cache (SQL Server, Redis) registered by the host is used for lockout across instances.
+            services.AddDistributedMemoryCache();
+            services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+            services.TryAddSingleton<ISignInLockout, SignInLockout>();
 
             return builder;
         }

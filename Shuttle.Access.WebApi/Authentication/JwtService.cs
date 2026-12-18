@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Claims;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -8,37 +9,30 @@ using Shuttle.Contract;
 
 namespace Shuttle.Access.WebApi;
 
-public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticationOptions, IHttpClientFactory httpClientFactory, ILogger<JwtService>? logger)
+public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticationOptions, IHttpClientFactory httpClientFactory, ILogger<JwtService>? logger, TimeProvider? timeProvider = null)
     : IJwtService
 {
     private static readonly MemoryCache Cache = new(new MemoryCacheOptions());
+    private static readonly ConcurrentDictionary<string, DateTimeOffset> LastFetched = new();
 
     private readonly AccessAuthenticationOptions _accessAuthenticationOptions = Guard.AgainstNull(Guard.AgainstNull(accessAuthenticationOptions).Value);
     private readonly IHttpClientFactory _httpClientFactory = Guard.AgainstNull(httpClientFactory);
     private readonly JsonWebTokenHandler _jwtHandler = new();
     private readonly ILogger<JwtService> _logger = logger ?? NullLogger<JwtService>.Instance;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async ValueTask<string> GetIdentityNameAsync(string token)
     {
         var jsonWebToken = _jwtHandler.ReadJsonWebToken(Guard.AgainstEmpty(token));
-        var safeWebToken = $"{jsonWebToken.EncodedHeader}.{jsonWebToken.EncodedPayload}";
         var issuerOptions = GetOptions(jsonWebToken);
-
-        var nameClaims = string.Join(", ", jsonWebToken.Claims
-            .Where(c => issuerOptions?.IdentityNameClaimTypes
-                .Any(t => t.Equals(c.Type, StringComparison.InvariantCultureIgnoreCase)) == true)
-            .Select(c => $"{c.Type}={c.Value}"));
-
-        var webTokenDetails = $"iss={jsonWebToken.Issuer}, sub={jsonWebToken.Subject}, jti={jsonWebToken.Id}{(string.IsNullOrEmpty(nameClaims) ? string.Empty : $", {nameClaims}")}";
 
         if (issuerOptions == null)
         {
-            LogMessage.JwtIssuerOptionsUnavailable(_logger, _accessAuthenticationOptions.InsecureModeEnabled ? safeWebToken : webTokenDetails);
-            await _accessAuthenticationOptions.JwtIssuerOptionsUnavailable.InvokeAsync(new(jsonWebToken));
+            await IssuerOptionsUnavailableAsync(jsonWebToken);
             return string.Empty;
         }
 
-        LogMessage.JwtIssuerOptionsAvailable(_logger, _accessAuthenticationOptions.InsecureModeEnabled ? safeWebToken : webTokenDetails);
+        LogMessage.JwtIssuerOptionsAvailable(_logger, GetLoggableToken(jsonWebToken, issuerOptions));
         await _accessAuthenticationOptions.JwtIssuerOptionsAvailable.InvokeAsync(new(jsonWebToken, issuerOptions));
 
         Claim? claim = null;
@@ -62,36 +56,82 @@ public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticati
             LogMessage.JwtIdentityNameClaimNotFound(_logger, string.Join(", ", issuerOptions.IdentityNameClaimTypes));
         }
 
-        return await ValueTask.FromResult(claim?.Value ?? string.Empty);
+        return claim?.Value ?? string.Empty;
     }
 
     public async Task<TokenValidationResult> ValidateTokenAsync(string token)
     {
-        var jwt = _jwtHandler.ReadJsonWebToken(Guard.AgainstEmpty(token));
+        JsonWebToken jwt;
+
+        try
+        {
+            jwt = _jwtHandler.ReadJsonWebToken(Guard.AgainstEmpty(token));
+        }
+        catch (Exception ex) when (ex is ArgumentException or SecurityTokenMalformedException)
+        {
+            return new() { Exception = new SecurityTokenMalformedException(Access.Resources.InvalidAuthorizationHeader, ex) };
+        }
+
         var options = GetOptions(jwt);
 
         if (options == null)
         {
+            await IssuerOptionsUnavailableAsync(jwt);
+
             return new()
             {
                 Exception = new InvalidOperationException(string.Format(Access.Resources.IssuerNotFoundException, jwt.Issuer, string.Join(',', jwt.Audiences ?? [])))
             };
         }
 
-        var keys = await GetSigningKeysAsync(options);
+        var result = await ValidateTokenAsync(token, options, await GetSigningKeysAsync(options, false));
 
+        if (result.IsValid || result.Exception is not SecurityTokenSignatureKeyNotFoundException)
+        {
+            return result;
+        }
+
+        // the token is signed with a key that is not in the cached set, typically because the issuer has rotated its keys
+        var refreshedKeys = await GetSigningKeysAsync(options, true);
+
+        return refreshedKeys == null
+            ? result
+            : await ValidateTokenAsync(token, options, refreshedKeys);
+    }
+
+    private Task<TokenValidationResult> ValidateTokenAsync(string token, IssuerOptions options, IEnumerable<SecurityKey>? keys)
+    {
         var validationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidIssuer = options.Uri,
-            ValidateAudience = options.Audiences.Any(),
+            ValidateAudience = options.RequireAudience || options.Audiences.Count > 0,
             ValidAudiences = options.Audiences,
             ValidateLifetime = true,
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ValidateIssuerSigningKey = true,
             ClockSkew = options.ClockSkew,
-            IssuerSigningKeys = keys
+            IssuerSigningKeys = keys ?? []
         };
 
-        return await _jwtHandler.ValidateTokenAsync(token, validationParameters);
+        return _jwtHandler.ValidateTokenAsync(token, validationParameters);
+    }
+
+    private string GetLoggableToken(JsonWebToken jsonWebToken, IssuerOptions? issuerOptions)
+    {
+        if (_accessAuthenticationOptions.InsecureModeEnabled)
+        {
+            // never the signature, so that a logged token cannot be replayed
+            return $"{jsonWebToken.EncodedHeader}.{jsonWebToken.EncodedPayload}";
+        }
+
+        var nameClaims = string.Join(", ", jsonWebToken.Claims
+            .Where(c => issuerOptions?.IdentityNameClaimTypes
+                .Any(t => t.Equals(c.Type, StringComparison.InvariantCultureIgnoreCase)) == true)
+            .Select(c => $"{c.Type}={c.Value}"));
+
+        return $"iss={jsonWebToken.Issuer}, sub={jsonWebToken.Subject}, jti={jsonWebToken.Id}{(string.IsNullOrEmpty(nameClaims) ? string.Empty : $", {nameClaims}")}";
     }
 
     private IssuerOptions? GetOptions(JsonWebToken jwt)
@@ -104,27 +144,55 @@ public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticati
             ));
     }
 
-    private async Task<IEnumerable<SecurityKey>> GetSigningKeysAsync(IssuerOptions options)
+    /// <returns>
+    ///     The signing keys, or `null` when <paramref name="refresh" /> is requested but the minimum interval since the
+    ///     last fetch has not yet elapsed.
+    /// </returns>
+    private async Task<IEnumerable<SecurityKey>?> GetSigningKeysAsync(IssuerOptions options, bool refresh)
     {
-        if (Cache.TryGetValue(options.JwksUri, out IEnumerable<SecurityKey>? cachedKeys))
+        var now = _timeProvider.GetUtcNow();
+
+        if (!refresh && Cache.TryGetValue(options.JwksUri, out IEnumerable<SecurityKey>? cachedKeys))
         {
             return cachedKeys!;
         }
 
+        if (refresh &&
+            LastFetched.TryGetValue(options.JwksUri, out var lastFetched) &&
+            now - lastFetched < options.JwksRefreshMinimumInterval)
+        {
+            return null;
+        }
+
+        LastFetched[options.JwksUri] = now;
+
         var httpClient = _httpClientFactory.CreateClient("Shuttle.OAuth");
-        var response = await httpClient.GetAsync(options.JwksUri);
+
+        using var response = await httpClient.GetAsync(options.JwksUri);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            LogMessage.JwksUnavailable(_logger, options.JwksUri, (int)response.StatusCode);
+
+            // keep using the previously cached keys (if any) rather than failing every request
+            return Cache.TryGetValue(options.JwksUri, out IEnumerable<SecurityKey>? previousKeys) ? previousKeys : [];
+        }
 
         var cacheControlHeader = response.Headers.CacheControl;
         var cacheDuration = cacheControlHeader?.MaxAge.HasValue == true
             ? cacheControlHeader.MaxAge.Value
             : options.SigningKeyCacheDuration;
 
-        var jwksContent = await response.Content.ReadAsStringAsync();
-
-        var keys = new JsonWebKeySet(jwksContent).GetSigningKeys();
+        var keys = new JsonWebKeySet(await response.Content.ReadAsStringAsync()).GetSigningKeys();
 
         Cache.Set(options.JwksUri, keys, cacheDuration);
 
         return keys;
+    }
+
+    private async Task IssuerOptionsUnavailableAsync(JsonWebToken jsonWebToken)
+    {
+        LogMessage.JwtIssuerOptionsUnavailable(_logger, GetLoggableToken(jsonWebToken, null));
+        await _accessAuthenticationOptions.JwtIssuerOptionsUnavailable.InvokeAsync(new(jsonWebToken));
     }
 }

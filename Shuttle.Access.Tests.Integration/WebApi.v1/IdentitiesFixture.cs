@@ -20,7 +20,6 @@ public class IdentitiesFixture
             Name = "name",
             DateRegistered = now,
             DateActivated = now,
-            GeneratedPassword = "generated-password",
             RegisteredBy = "system",
             Roles =
             [
@@ -138,7 +137,6 @@ public class IdentitiesFixture
         Assert.That(response.Content.Name, Is.EqualTo(identity.Name));
         Assert.That(response.Content.DateRegistered, Is.EqualTo(identity.DateRegistered));
         Assert.That(response.Content.DateActivated, Is.EqualTo(identity.DateActivated));
-        Assert.That(response.Content.GeneratedPassword, Is.EqualTo(identity.GeneratedPassword));
         Assert.That(response.Content.RegisteredBy, Is.EqualTo(identity.RegisteredBy));
         Assert.That(response.Content.Roles.Find(item => item.Id == identity.Roles.First().Id), Is.Not.Null);
     }
@@ -277,7 +275,6 @@ public class IdentitiesFixture
         Assert.That(responseIdentity.Name, Is.EqualTo(identity.Name));
         Assert.That(responseIdentity.DateRegistered, Is.EqualTo(identity.DateRegistered));
         Assert.That(responseIdentity.DateActivated, Is.EqualTo(identity.DateActivated));
-        Assert.That(responseIdentity.GeneratedPassword, Is.EqualTo(identity.GeneratedPassword));
         Assert.That(responseIdentity.RegisteredBy, Is.EqualTo(identity.RegisteredBy));
         Assert.That(responseIdentity.Roles.Find(item => item.Id == identity.Roles.First().Id), Is.Not.Null);
     }

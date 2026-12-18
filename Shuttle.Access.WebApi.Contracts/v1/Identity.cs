@@ -6,6 +6,7 @@ public class Identity
     public DateTimeOffset? DateActivated { get; set; }
     public DateTimeOffset DateRegistered { get; set; }
     public string Description { get; set; } = string.Empty;
+    [Obsolete("A generated password is never persisted; the value is always empty.")]
     public string GeneratedPassword { get; set; } = string.Empty;
 
     public Guid Id { get; set; }

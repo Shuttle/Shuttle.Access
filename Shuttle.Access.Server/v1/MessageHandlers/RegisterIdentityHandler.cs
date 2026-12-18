@@ -12,7 +12,7 @@ public class RegisterIdentityHandler(IBus bus, IMediator mediator) : IMessageHan
         ArgumentNullException.ThrowIfNull(bus);
         ArgumentNullException.ThrowIfNull(mediator);
 
-        var registerIdentity = new Application.RegisterIdentity(message.Id, message.Name, message.Description, message.GeneratedPassword, message.PasswordHash, message.RegisteredBy, message.Activated, message.AuditTenantId, message.AuditIdentityName)
+        var registerIdentity = new Application.RegisterIdentity(message.Id, message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.Activated, message.AuditTenantId, message.AuditIdentityName)
             .AddRoleIds(message.RoleIds)
             .AddTenantIds(message.TenantIds);
 

@@ -47,9 +47,8 @@ public class SessionRequestParticipant(IOptions<AccessOptions> accessOptions, IA
 
                 if (session != null && !session.HasExpired(accessOptions.Value.SessionRenewalTolerance, application))
                 {
+                    // saved only once the identity has been confirmed as still eligible (below)
                     message.Renewed(session);
-
-                    await SaveAsync(message, cancellationToken, sessionExpiryDate);
                 }
                 else
                 {
@@ -77,6 +76,14 @@ public class SessionRequestParticipant(IOptions<AccessOptions> accessOptions, IA
             return;
         }
 
+        // applies to every request type (password, session token renewal, direct/bearer, OAuth): an identity that has
+        // not been activated may not hold a session
+        if (!identity.DateActivated.HasValue)
+        {
+            message.Forbidden();
+            return;
+        }
+
         var tenants = identity.Tenants
             .Where(item => item.Status == TenantStatus.Active)
             .Select(item => new Query.Tenant
@@ -91,6 +98,7 @@ public class SessionRequestParticipant(IOptions<AccessOptions> accessOptions, IA
 
         if (message.RequestType == SessionRequestType.Token)
         {
+            await SaveAsync(message, cancellationToken, sessionExpiryDate);
             return;
         }
 

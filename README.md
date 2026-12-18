@@ -1,4 +1,4 @@
-# Shuttle.Access
+﻿# Shuttle.Access
 
 An Identity and Access Management (IAM) platform providing fine-grained permissions in a session-based, multi-tenant
 environment.  Identities may sign in using an identity name and password, or through a generic OAuth mechanism.
@@ -241,6 +241,22 @@ A session records both names separately: `IdentityName` is always the identity's
 `SignInName` is whatever name was actually presented when the session was registered — which may be an alternate
 name, and may since have diverged from `IdentityName` if the identity was renamed or promoted.
 
+## Password hashing
+
+Passwords are hashed with PBKDF2-HMAC-SHA512 using a random 16-byte salt per hash (`IPasswordHasher`).  The hash is
+self-describing, so it is stored in the existing `PasswordHash` event and message properties without a new event
+version.  Hashes created before this scheme (unsalted SHA-256) are still accepted and are replaced by a new hash on the
+identity's next successful sign-in, as are hashes created with fewer than `PasswordHashIterations` iterations.
+
+Password sign-in is refused for an identity that has not been activated, and an identity name is locked out after
+`SignInMaxFailedAttempts` consecutive failures.  Lockout state lives in `IDistributedCache`: the in-memory default only
+locks out per instance, so register a shared cache (SQL Server, Redis) when the web API is scaled out.
+
+Generated passwords are never persisted: `GeneratedPassword` on the `RegisterIdentity`/`IdentityRegistered` messages,
+the `Registered` event and the `Identity` contract is obsolete and ignored, and the read-model column has been dropped.
+Older `Registered` events in the event store may still contain a plaintext generated password; identities registered
+that way should have their password reset.
+
 ## Consistency
 
 Shuttle.Access is event-sourced (`Shuttle.Recall`): every mutation is appended to an event store, and the `Identity`,
@@ -330,9 +346,12 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `SystemTenantId` | `c3ee3908-716b-48df-abda-33b49e09be97` | Id of the built-in system tenant |
 | `SystemTenantName` | `System` | Name of the built-in system tenant |
 | `SystemAdministratorIdentityName` | `shuttle-admin` | Identity name seeded on first run |
-| `SystemAdministratorPassword` | `shuttle-admin` | Password seeded on first run — change this |
+| `SystemAdministratorPassword` | `shuttle-admin` | Password seeded on first run — `Shuttle.Access.WebApi` and `Shuttle.Access.Server` refuse to start in the `Production` environment while this is the default (or empty) |
 | `SessionDuration` | `08:00:00` | How long a session is valid for once registered |
 | `SessionRenewalTolerance` | `00:15:00` | Window before expiry within which a session is renewed rather than re-issued |
+| `PasswordHashIterations` | `210000` | PBKDF2-HMAC-SHA512 iterations for new password hashes (minimum `100000`) — see [Password hashing](#password-hashing) |
+| `SignInMaxFailedAttempts` | `5` | Consecutive failed password sign-ins after which the identity name is locked out |
+| `SignInLockoutDuration` | `00:15:00` | How long an identity name stays locked out |
 
 ### `Shuttle:Access:Api` — `Shuttle.Access.WebApi`
 
@@ -341,6 +360,9 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `AllowPasswordAuthentication` | `true` | Whether `POST /v1/sessions` accepts an identity name/password body |
 | `OAuthRegisterUnknownIdentities` | `true` | Whether a successful OAuth sign-in registers a new identity when none exists |
 | `ExtensionFolder` | `./.extension` | Folder Shuttle.Access.WebApi looks in for OAuth provider SVG icons (`{ExtensionFolder}/OAuth/{provider}.svg`) |
+| `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal).  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
+| `SignInRateLimitPermitLimit` | `20` | Requests permitted per client IP address per window on the credential endpoints (`POST /v1/sessions`, the OAuth endpoints, password change/reset); excess requests receive `429 Too Many Requests` |
+| `SignInRateLimitWindow` | `00:01:00` | Fixed window for `SignInRateLimitPermitLimit` |
 
 ### `Shuttle:Access:Authorization` — `Shuttle.Access.AspNetCore` / `Shuttle.Access.WebApi`
 
@@ -353,8 +375,15 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | --- | --- | --- | --- |
 | `BaseAddress` | every app except `Shuttle.Access.WebApi` | *(empty)* | Address of the `Shuttle.Access.WebApi` deployment that resolves the caller's session |
 | `Realm` | every app | `API` | Realm reported on a `401` challenge |
-| `InsecureModeEnabled` | `Shuttle.Access.WebApi` only | `false` | Bypasses signature validation — never enable in production |
+| `InsecureModeEnabled` | `Shuttle.Access.WebApi` only | `false` | Logs the header and payload (never the signature) of received JWTs for diagnostics; it does **not** bypass validation.  Never enable in production, since payloads may contain personal data |
 | `Issuers` | `Shuttle.Access.WebApi` only | `[]` | Accepted JWT issuers — see [JSON Web Tokens](https://www.pendel.co.za/shuttle-access/json-web-tokens.html) |
+
+Each entry in `Issuers` additionally accepts:
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `RequireAudience` | `true` | At least one entry in `Audiences` is required, so that a token the issuer minted for another application is never accepted.  Startup fails for an issuer without `Audiences` unless this is explicitly `false` |
+| `JwksRefreshMinimumInterval` | `00:05:00` | A token signed with a key missing from the cached key set (e.g. after the issuer rotated its keys) triggers a re-fetch of `JwksUri`, at most once per this interval |
 
 ### `Shuttle:Access:Server` — `Shuttle.Access.Server`
 
@@ -369,6 +398,7 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | --- | --- | --- |
 | `ConnectionString` | *(empty)* | Overrides `ConnectionStrings:Access` when set |
 | `CommandTimeout` | `00:00:30` | SQL command timeout |
+| `OAuthGrantLifetime` | `00:10:00` | How long an upstream OAuth grant (state + PKCE verifier) stored in `access.OAuthGrant` may be redeemed; each grant is redeemable once |
 
 ### `Shuttle:Access:Client` — `Shuttle.Access.RestClient`
 

@@ -1,4 +1,4 @@
-namespace Shuttle.Access.WebApi;
+﻿namespace Shuttle.Access.WebApi;
 
 public static class LogMessage
 {
@@ -19,6 +19,12 @@ public static class LogMessage
 
     private static readonly Action<ILogger, string, Exception?> JwtIdentityNameClaimNotFoundDelegate =
         LoggerMessage.Define<string>(LogLevel.Warning, new(1005, nameof(JwtIdentityNameClaimNotFound)), "JWT identity name claim not found. Searched claim types: '{ClaimTypes}'.");
+
+    private static readonly Action<ILogger, string, int, Exception?> JwksUnavailableDelegate =
+        LoggerMessage.Define<string, int>(LogLevel.Warning, new(1006, nameof(JwksUnavailable)), "Could not retrieve the JSON Web Key Set from '{JwksUri}' (status code {StatusCode}).");
+
+    public static void JwksUnavailable(ILogger logger, string jwksUri, int statusCode) =>
+        JwksUnavailableDelegate(logger, jwksUri, statusCode, null);
 
     public static void RegisterSessionIdentityMismatch(ILogger logger, string identity, string requestedIdentity) =>
         RegisterSessionIdentityMismatchDelegate(logger, identity, requestedIdentity, null);

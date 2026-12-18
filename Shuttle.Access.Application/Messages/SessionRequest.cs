@@ -25,6 +25,14 @@ public class SessionRequest(string identityName)
     
     public SessionRequest Forbidden()
     {
+        // a forbidden request never exposes a session, even one located while processing it
+        Session = null;
+
+        if (RequestType != SessionRequestType.Token)
+        {
+            SessionToken = null;
+        }
+
         Result = SessionRequestResult.Forbidden;
         return this;
     }

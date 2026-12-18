@@ -134,7 +134,7 @@ public static class OAuthEndpoints
                     AuditIdentityName = "system",
                     Activated = true
                 },
-                () => new Application.RegisterIdentity(identityId, identityName, string.Empty, string.Empty, Array.Empty<byte>(), grant.ProviderName, true, accessOptions.Value.SystemTenantId, "system"),
+                () => new Application.RegisterIdentity(identityId, identityName, string.Empty, Array.Empty<byte>(), grant.ProviderName, true, accessOptions.Value.SystemTenantId, "system"),
                 cancellationToken);
         }
 
@@ -151,16 +151,19 @@ public static class OAuthEndpoints
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/authenticate/{provider}/{application?}", GetAuthenticateProvider)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/session/{state}/{*code}", GetSessionStateCode)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/identity/{state}/{*code}", GetIdentityStateCode)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);

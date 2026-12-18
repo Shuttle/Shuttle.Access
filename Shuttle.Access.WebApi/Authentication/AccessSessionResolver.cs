@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
@@ -72,15 +72,7 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
             return SessionResolutionResult.Failure(Access.Resources.InvalidAuthorizationHeader);
         }
 
-        var identityName = await _jwtService.GetIdentityNameAsync(token);
-
-        if (string.IsNullOrWhiteSpace(identityName))
-        {
-            AspNetCore.LogMessage.IdentityNameClaimNotFound(_logger);
-
-            return SessionResolutionResult.Failure(Access.Resources.IdentityNameClaimNotFound);
-        }
-
+        // the signature, issuer, audience and lifetime are validated before any claim is trusted
         var tokenValidationResult = await _jwtService.ValidateTokenAsync(token);
 
         if (!tokenValidationResult.IsValid)
@@ -88,6 +80,15 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, ISessi
             AspNetCore.LogMessage.InvalidAuthorizationHeader(_logger, BearerScheme.Trim());
 
             return SessionResolutionResult.Failure(tokenValidationResult.Exception?.Message ?? Access.Resources.InvalidAuthorizationHeader);
+        }
+
+        var identityName = await _jwtService.GetIdentityNameAsync(token);
+
+        if (string.IsNullOrWhiteSpace(identityName))
+        {
+            AspNetCore.LogMessage.IdentityNameClaimNotFound(_logger);
+
+            return SessionResolutionResult.Failure(Access.Resources.IdentityNameClaimNotFound);
         }
 
         var session = await FindAsync(new Session.Specification().WithIdentityName(identityName), cancellationToken);

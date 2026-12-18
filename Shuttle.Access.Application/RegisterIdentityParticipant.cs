@@ -27,7 +27,7 @@ public class RegisterIdentityParticipant(IEventStore eventStore, IIdKeyRepositor
             stream = (await eventStore.GetAsync(message.Id, cancellationToken)).MustBeEmpty();
             aggregate = stream.Get<Identity>();
 
-            var registered = aggregate.Register(message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.GeneratedPassword, message.Activated);
+            var registered = aggregate.Register(message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.Activated);
 
             stream.Add(registered);
         }

@@ -1,4 +1,5 @@
-using System.Data.Common;
+﻿using System.Data.Common;
+using System.Threading.RateLimiting;
 using Asp.Versioning;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
@@ -85,28 +86,62 @@ public class Program
                 });
             });
 
+        var apiOptions = configuration.GetSection(ApiOptions.SectionName).Get<ApiOptions>() ?? new ApiOptions();
+
         services
             .AddCors(options =>
             {
                 options.AddDefaultPolicy(builder =>
                 {
+                    if (apiOptions.AllowedCorsOrigins.Contains("*"))
+                    {
+                        builder.AllowAnyOrigin();
+                    }
+                    else if (apiOptions.AllowedCorsOrigins.Count > 0)
+                    {
+                        builder.WithOrigins(apiOptions.AllowedCorsOrigins.ToArray());
+                    }
+                    else if (webApplicationBuilder.Environment.IsDevelopment())
+                    {
+                        builder.AllowAnyOrigin();
+                    }
+                    else
+                    {
+                        Log.Warning("No '{Section}:{Property}' have been configured: cross-origin (browser) requests are refused.", ApiOptions.SectionName, nameof(ApiOptions.AllowedCorsOrigins));
+                    }
+
                     builder
-                        .AllowAnyOrigin()
                         .AllowAnyMethod()
                         .AllowAnyHeader();
                 });
+            })
+            .AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                options.AddPolicy(RateLimiting.SignInPolicyName, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = apiOptions.SignInRateLimitPermitLimit,
+                            Window = apiOptions.SignInRateLimitWindow,
+                            QueueLimit = 0
+                        }));
             })
             .AddEndpointsApiExplorer();
 
         services
             .Configure<ApiOptions>(configuration.GetSection(ApiOptions.SectionName))
-            .Configure<AccessAuthenticationOptions>(configuration.GetSection(AccessAuthenticationOptions.SectionName))
+            .AddOptions<AccessAuthenticationOptions>().Bind(configuration.GetSection(AccessAuthenticationOptions.SectionName)).ValidateOnStart()
+            .Services
             .AddScoped<MessageDispatcher>()
             .AddSingleton<IValidateOptions<AccessAuthenticationOptions>, AccessAuthenticationOptionsValidator>()
             .AddSingleton<IJwtService, JwtService>()
             .AddHttpClient()
             .AddSingleton<IHashingService, HashingService>()
             .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
+            .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
             .AddAccess(options =>
             {
                 configuration.GetSection(AccessOptions.SectionName).Bind(options);
@@ -193,7 +228,7 @@ public class Program
             {
                 configuration.GetSection(OAuthOptions.SectionName).Bind(builder.Options);
 
-                builder.UseInMemoryOAuthGrantRepository();
+                builder.UseSqlServerOAuthGrantRepository();
             });
 
         var app = webApplicationBuilder.Build();
@@ -204,6 +239,7 @@ public class Program
             .Build();
 
         app.UseCors();
+        app.UseRateLimiter();
 
         app.MapOpenApi().WithDocumentPerVersion();
         app.MapScalarApiReference(options =>

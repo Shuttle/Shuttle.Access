@@ -2,7 +2,7 @@
 
 namespace Shuttle.Access.Application;
 
-public class RegisterIdentity(Guid id, string name, string description, string generatedPassword, byte[] passwordHash, string registeredBy, bool activated, Guid auditTenantId, string auditIdentityName)
+public class RegisterIdentity(Guid id, string name, string description, byte[] passwordHash, string registeredBy, bool activated, Guid auditTenantId, string auditIdentityName)
     : IAuditInformation
 {
     private readonly List<Guid> _roleIds = [];
@@ -16,7 +16,6 @@ public class RegisterIdentity(Guid id, string name, string description, string g
     public bool Activated { get; } = activated;
     public Guid AuditTenantId { get; } = Guard.AgainstEmpty(auditTenantId);
     public string AuditIdentityName { get; } = Guard.AgainstEmpty(auditIdentityName);
-    public string GeneratedPassword { get; } = generatedPassword;
     public IEnumerable<Guid> RoleIds => _roleIds.AsReadOnly();
     public IEnumerable<Guid> TenantIds => _tenantIds.AsReadOnly();
 

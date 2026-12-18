@@ -235,4 +235,8 @@
     <value>Could not find an identity with id '{0}'.</value>
     <comment>0 = identity id</comment>
   </data>
+  <data name="OptionMinimumValue" xml:space="preserve">
+    <value>Option '{0}' must be at least {1}.</value>
+    <comment>0 = option name, 1 = minimum value</comment>
+  </data>
 </root>

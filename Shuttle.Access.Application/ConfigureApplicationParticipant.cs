@@ -1,11 +1,11 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Mediator;
 
 namespace Shuttle.Access.Application;
 
-public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IHashingService hashingService)
+public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IPasswordHasher passwordHasher)
     : IParticipant<ConfigureApplication>
 {
     private readonly List<string> _permissions =
@@ -169,7 +169,7 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
             .WithTenantId(systemTenantId)
             .WithName(accessOptions.Value.SystemAdministratorIdentityName), cancellationToken)).FirstOrDefault();
 
-        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, string.Empty, hashingService.Sha256(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
+        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, passwordHasher.Hash(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
             .AddTenantId(systemTenantId)
             .AddRoleId(administratorRole.Id);
 

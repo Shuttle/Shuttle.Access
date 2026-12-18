@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 
 namespace Shuttle.Access.WebApi;
@@ -24,6 +24,11 @@ public class AccessAuthenticationOptionsValidator : IValidateOptions<AccessAuthe
             if (issuerOptions.IdentityNameClaimTypes.Count == 0)
             {
                 return ValidateOptionsResult.Fail("At least one entry is required in 'IdentityNameClaimTypes'.");
+            }
+
+            if (issuerOptions.RequireAudience && issuerOptions.Audiences.Count == 0)
+            {
+                return ValidateOptionsResult.Fail($"Issuer '{issuerOptions.Uri}' requires at least one entry in 'Audiences' (or set 'RequireAudience' to 'false' for an issuer that only issues tokens for Shuttle.Access).");
             }
         }
 

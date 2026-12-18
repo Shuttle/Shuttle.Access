@@ -65,7 +65,6 @@ public class IdentityQuery(AccessDbContext accessDbContext) : IIdentityQuery
                 Description = e.Description,
                 DateRegistered = e.DateRegistered,
                 DateActivated = e.DateActivated,
-                GeneratedPassword = e.GeneratedPassword,
                 RegisteredBy = e.RegisteredBy,
                 AlternateNames = e.IdentityAlternateNames.Select(item => item.Name).ToList(),
                 Tenants = e.IdentityTenants.Select(item => new Query.Tenant

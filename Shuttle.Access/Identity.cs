@@ -205,14 +205,18 @@ public class Identity
         return removed;
     }
 
-    public bool PasswordMatches(byte[] hash)
-    {
-        Guard.AgainstNull(hash);
+    public bool HasPassword => _passwordHash is { Length: > 0 };
 
-        return _passwordHash != null && _passwordHash.SequenceEqual(hash);
+    public PasswordVerificationResult VerifyPassword(IPasswordHasher passwordHasher, string password)
+    {
+        Guard.AgainstNull(passwordHasher);
+
+        return HasPassword
+            ? passwordHasher.Verify(_passwordHash!, password)
+            : PasswordVerificationResult.Failed;
     }
 
-    public Registered Register(string name, string description, byte[] passwordHash, string registeredBy, string generatedPassword, bool activated)
+    public Registered Register(string name, string description, byte[] passwordHash, string registeredBy, bool activated)
     {
         return On(new Registered
         {
@@ -220,7 +224,6 @@ public class Identity
             Description = description,
             PasswordHash = passwordHash,
             RegisteredBy = registeredBy,
-            GeneratedPassword = generatedPassword,
             DateRegistered = DateTimeOffset.UtcNow,
             Activated = activated
         });

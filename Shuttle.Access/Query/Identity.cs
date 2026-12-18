@@ -8,7 +8,6 @@ public class Identity
     public DateTimeOffset? DateActivated { get; set; }
     public DateTimeOffset DateRegistered { get; set; }
     public string Description { get; set; } = string.Empty;
-    public string? GeneratedPassword { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string RegisteredBy { get; set; } = string.Empty;

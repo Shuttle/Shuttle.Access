@@ -365,5 +365,14 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("ValueAlreadySetException", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Option &apos;{0}&apos; must be at least {1}..
+        /// </summary>
+        public static string OptionMinimumValue {
+            get {
+                return ResourceManager.GetString("OptionMinimumValue", resourceCulture);
+            }
+        }
     }
 }
