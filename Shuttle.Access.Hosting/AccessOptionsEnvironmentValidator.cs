@@ -30,6 +30,18 @@ public class AccessOptionsEnvironmentValidator(IHostEnvironment hostEnvironment)
             return ValidateOptionsResult.Fail($"'{AccessOptions.SectionName}:{nameof(AccessOptions.SystemAdministratorPassword)}' must be set to a non-default value in a production environment.");
         }
 
+        if (options.ClientRegistration.AllowHttpRedirectUris)
+        {
+            return ValidateOptionsResult.Fail($"'{AccessOptions.SectionName}:{nameof(AccessOptions.ClientRegistration)}:{nameof(ClientRegistrationOptions.AllowHttpRedirectUris)}' may not be enabled in a production environment.");
+        }
+
+        var seedClientWithSecret = options.ClientRegistration.SeedClients.FirstOrDefault(item => !string.IsNullOrEmpty(item.Secret));
+
+        if (seedClientWithSecret != null)
+        {
+            return ValidateOptionsResult.Fail($"Seed client '{seedClientWithSecret.ClientId}' has a fixed secret, which is not allowed in a production environment.");
+        }
+
         return ValidateOptionsResult.Success;
     }
 }

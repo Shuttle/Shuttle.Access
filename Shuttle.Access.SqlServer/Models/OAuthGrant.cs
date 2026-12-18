@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Shuttle.Access.SqlServer.Models;
 
 [Table(nameof(OAuthGrant), Schema = "access")]
-[Index(nameof(ExpiryDate), Name = $"IX_{nameof(OAuthGrant)}_{nameof(ExpiryDate)}")]
+[Index(nameof(ExpiresAt), Name = $"IX_{nameof(OAuthGrant)}_{nameof(ExpiresAt)}")]
 public class OAuthGrant
 {
     [StringLength(200)]
@@ -18,10 +18,10 @@ public class OAuthGrant
     public string Data { get; set; } = "{}";
 
     [Required]
-    public DateTimeOffset DateRegistered { get; set; }
+    public DateTimeOffset RegisteredAt { get; set; }
 
     [Required]
-    public DateTimeOffset ExpiryDate { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
 
     [Key]
     public Guid Id { get; set; }

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+﻿using Microsoft.AspNetCore.Mvc.Testing;
 using Moq;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Access.WebApi;
@@ -12,6 +12,7 @@ namespace Shuttle.Access.Tests.Integration;
 
 public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilder = null, bool useMessaging = true, Guid? tenantId = null) : WebApplicationFactory<Program>
 {
+    public Mock<IClientQuery> ClientQuery { get; } = new();
     public Mock<IIdentityQuery> IdentityQuery { get; } = new();
     public Mock<IMediator> Mediator { get; } = new();
     public Mock<IOAuthGrantRepository> OAuthGrantRepository { get; } = new();
@@ -73,6 +74,7 @@ public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilde
 
             services.AddSingleton(new Mock<ISubscriptionService>().Object);
             services.AddSingleton(OAuthGrantRepository.Object);
+            services.AddSingleton(ClientQuery.Object);
             services.AddSingleton(IdentityQuery.Object);
             services.AddSingleton(Mediator.Object);
             services.AddSingleton(PermissionQuery.Object);

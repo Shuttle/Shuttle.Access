@@ -4,6 +4,7 @@ namespace Shuttle.Access.SqlServer;
 
 public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbContext(options)
 {
+    public DbSet<Models.Client> Clients { get; set; } = null!;
     public DbSet<Models.Identity> Identities { get; set; } = null!;
     public DbSet<Models.OAuthGrant> OAuthGrants { get; set; } = null!;
     public DbSet<Models.IdentityAlternateName> IdentityAlternateNames { get; set; } = null!;

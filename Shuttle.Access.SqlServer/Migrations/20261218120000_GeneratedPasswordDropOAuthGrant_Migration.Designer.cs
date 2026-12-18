@@ -132,10 +132,7 @@ namespace Shuttle.Access.SqlServer.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<DateTimeOffset>("DateRegistered")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset>("ExpiryDate")
+                    b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("ProviderName")
@@ -143,9 +140,12 @@ namespace Shuttle.Access.SqlServer.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateTimeOffset>("RegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.HasKey("Id");
 
-                    b.HasIndex(new[] { "ExpiryDate" }, "IX_OAuthGrant_ExpiryDate");
+                    b.HasIndex(new[] { "ExpiresAt" }, "IX_OAuthGrant_ExpiresAt");
 
                     b.ToTable("OAuthGrant", "access");
                 });

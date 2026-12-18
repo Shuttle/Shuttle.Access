@@ -26,9 +26,9 @@ namespace Shuttle.Access.SqlServer.Migrations
                     CodeChallenge = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     CodeVerifier = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
                     Data = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    DateRegistered = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
-                    ExpiryDate = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
-                    ProviderName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false)
+                    ExpiresAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    ProviderName = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    RegisteredAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -36,10 +36,10 @@ namespace Shuttle.Access.SqlServer.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_OAuthGrant_ExpiryDate",
+                name: "IX_OAuthGrant_ExpiresAt",
                 schema: "access",
                 table: "OAuthGrant",
-                column: "ExpiryDate");
+                column: "ExpiresAt");
         }
 
         /// <inheritdoc />

@@ -32,7 +32,7 @@ public class OAuthGrantRepository(IServiceScopeFactory serviceScopeFactory, IOpt
         // deleting is what claims the grant: when two requests race for the same grant only one deletes the row
         var claimed = model != null && await dbContext.OAuthGrants.Where(item => item.Id == id).ExecuteDeleteAsync(cancellationToken) == 1;
 
-        if (model == null || !claimed || model.ExpiryDate <= _timeProvider.GetUtcNow())
+        if (model == null || !claimed || model.ExpiresAt <= _timeProvider.GetUtcNow())
         {
             throw new OAuthException($"OAuth grant with id '{id}' could not be found, has expired, or has already been used.");
         }
@@ -57,7 +57,7 @@ public class OAuthGrantRepository(IServiceScopeFactory serviceScopeFactory, IOpt
         var now = _timeProvider.GetUtcNow();
 
         // housekeeping: grants that were never redeemed
-        await dbContext.OAuthGrants.Where(item => item.ExpiryDate <= now).ExecuteDeleteAsync(cancellationToken);
+        await dbContext.OAuthGrants.Where(item => item.ExpiresAt <= now).ExecuteDeleteAsync(cancellationToken);
 
         dbContext.OAuthGrants.Add(new()
         {
@@ -66,8 +66,8 @@ public class OAuthGrantRepository(IServiceScopeFactory serviceScopeFactory, IOpt
             Data = JsonSerializer.Serialize(grant.Data),
             CodeChallenge = grant.CodeChallenge,
             CodeVerifier = grant.CodeVerifier,
-            DateRegistered = now,
-            ExpiryDate = now.Add(_accessSqlServerOptions.OAuthGrantLifetime)
+            RegisteredAt = now,
+            ExpiresAt = now.Add(_accessSqlServerOptions.OAuthGrantLifetime)
         });
 
         await dbContext.SaveChangesAsync(cancellationToken);

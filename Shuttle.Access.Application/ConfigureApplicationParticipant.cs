@@ -5,12 +5,15 @@ using Shuttle.Mediator;
 
 namespace Shuttle.Access.Application;
 
-public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IHashingService hashingService)
+public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IClientQuery clientQuery, IHashingService hashingService)
     : IParticipant<ConfigureApplication>
 {
     private readonly List<string> _permissions =
     [
         AccessPermissions.Administrator,
+        AccessPermissions.Clients.Manage,
+        AccessPermissions.Clients.Register,
+        AccessPermissions.Clients.View,
         AccessPermissions.Identities.Activate,
         AccessPermissions.Identities.Manage,
         AccessPermissions.Identities.Register,
@@ -174,5 +177,53 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
             .AddRoleId(administratorRole.Id);
 
         await mediator.SendAsync(registerIdentityMessage, cancellationToken);
+
+        await SeedClientsAsync(systemTenantId, cancellationToken);
+    }
+
+    private async Task SeedClientsAsync(Guid systemTenantId, CancellationToken cancellationToken)
+    {
+        foreach (var seedClient in accessOptions.Value.ClientRegistration.SeedClients)
+        {
+            if (await clientQuery.ContainsAsync(new Query.Client.Specification().AddClientId(seedClient.ClientId), cancellationToken))
+            {
+                logger.LogDebug("Found seed client '{ClientId}'.", seedClient.ClientId);
+                continue;
+            }
+
+            Guid? identityId = null;
+
+            if (!string.IsNullOrWhiteSpace(seedClient.IdentityName))
+            {
+                identityId = (await identityQuery.SearchAsync(new Query.Identity.Specification().WithName(seedClient.IdentityName), cancellationToken)).FirstOrDefault()?.Id;
+
+                if (!identityId.HasValue)
+                {
+                    identityId = Guid.NewGuid();
+
+                    logger.LogDebug("Registering identity '{IdentityName}' for seed client '{ClientId}'.", seedClient.IdentityName, seedClient.ClientId);
+
+                    // no password: the identity cannot sign in, and is only used by the client's `client_credentials` grant
+                    await mediator.SendAsync(new RegisterIdentity(identityId.Value, seedClient.IdentityName, $"Identity of client '{seedClient.ClientId}'.", [], "system://access", true, systemTenantId, "system"), cancellationToken);
+                }
+            }
+
+            logger.LogDebug("Registering seed client '{ClientId}'.", seedClient.ClientId);
+
+            var configuration = new ClientConfiguration
+            {
+                DisplayName = string.IsNullOrWhiteSpace(seedClient.DisplayName) ? seedClient.ClientId : seedClient.DisplayName,
+                IdentityId = identityId,
+                GrantTypes = seedClient.GrantTypes,
+                Scopes = seedClient.Scopes
+            };
+
+            await mediator.SendAsync(new RegisterClient(Guid.NewGuid(), seedClient.ClientId, seedClient.ClientType, seedClient.ApplicationType, seedClient.ConsentType, configuration, systemTenantId, "system")
+            {
+                SecretHash = string.IsNullOrEmpty(seedClient.Secret) ? [] : hashingService.HashPassword(seedClient.Secret),
+                RedirectUris = seedClient.RedirectUris,
+                PostLogoutRedirectUris = seedClient.PostLogoutRedirectUris
+            }, cancellationToken);
+        }
     }
 }

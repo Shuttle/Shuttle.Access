@@ -112,6 +112,7 @@ internal class Program
                     {
                         configuration.GetSection(SqlServerEventProcessingOptions.SectionName).Bind(options);
                     })
+                    .AddProjection<ClientHandler>(ProjectionNames.Client)
                     .AddProjection<IdentityHandler>(ProjectionNames.Identity)
                     .AddProjection<PermissionHandler>(ProjectionNames.Permission)
                     .AddProjection<RoleHandler>(ProjectionNames.Role)

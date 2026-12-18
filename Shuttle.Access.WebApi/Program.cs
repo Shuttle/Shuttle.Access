@@ -197,6 +197,7 @@ public class Program
                 options.Schema = "access";
             })
             .UseSqlServerEventProcessing()
+            .AddProjection<ClientHandler>(ProjectionNames.Client)
             .AddProjection<IdentityHandler>(ProjectionNames.Identity)
             .AddProjection<PermissionHandler>(ProjectionNames.Permission)
             .AddProjection<RoleHandler>(ProjectionNames.Role)
@@ -252,6 +253,7 @@ public class Program
         app.UseAccessAuthorization();
 
         app
+            .MapClientEndpoints(versionSet)
             .MapIdentityEndpoints(versionSet)
             .MapOAuthEndpoints(versionSet)
             .MapPermissionEndpoints(versionSet)

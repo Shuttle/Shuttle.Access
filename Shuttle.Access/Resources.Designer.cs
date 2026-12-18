@@ -70,11 +70,173 @@ namespace Shuttle.Access {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The configuration of client &apos;{0}&apos; is invalid. {1}.
+        /// </summary>
+        public static string ClientConfigurationException {
+            get {
+                return ResourceManager.GetString("ClientConfigurationException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A display name of at most 200 characters is required..
+        /// </summary>
+        public static string ClientDisplayNameRequired {
+            get {
+                return ResourceManager.GetString("ClientDisplayNameRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Grant type &apos;{0}&apos; is not supported: use &apos;authorization_code&apos;, &apos;client_credentials&apos; or &apos;refresh_token&apos;..
+        /// </summary>
+        public static string ClientGrantTypeNotSupported {
+            get {
+                return ResourceManager.GetString("ClientGrantTypeNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;client_credentials&apos; grant type requires an identity..
+        /// </summary>
+        public static string ClientIdentityRequired {
+            get {
+                return ResourceManager.GetString("ClientIdentityRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Client id &apos;{0}&apos; is invalid: use 1 to 100 of the characters &apos;A-Z&apos;, &apos;a-z&apos;, &apos;0-9&apos;, &apos;.&apos;, &apos;_&apos;, &apos;~&apos; and &apos;-&apos;..
+        /// </summary>
+        public static string ClientIdInvalidException {
+            get {
+                return ResourceManager.GetString("ClientIdInvalidException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The JSON Web Key Set is invalid: it must be a JSON object with a &apos;keys&apos; array of public keys only..
+        /// </summary>
+        public static string ClientJsonWebKeySetInvalid {
+            get {
+                return ResourceManager.GetString("ClientJsonWebKeySetInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Redirect URI &apos;{0}&apos; must use &apos;https&apos;, a private-use scheme or an &apos;http&apos; loopback IP address for a native client..
+        /// </summary>
+        public static string ClientNativeRedirectUriSchemeNotAllowed {
+            get {
+                return ResourceManager.GetString("ClientNativeRedirectUriSchemeNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A public client cannot use the &apos;client_credentials&apos; grant type..
+        /// </summary>
+        public static string ClientPublicClientCredentialsNotAllowed {
+            get {
+                return ResourceManager.GetString("ClientPublicClientCredentialsNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A public client cannot have a secret or a JSON Web Key Set..
+        /// </summary>
+        public static string ClientPublicCredentialNotAllowed {
+            get {
+                return ResourceManager.GetString("ClientPublicCredentialNotAllowed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Client &apos;{0}&apos; already has redirect URI &apos;{1}&apos;..
+        /// </summary>
+        public static string ClientRedirectUriExistsException {
+            get {
+                return ResourceManager.GetString("ClientRedirectUriExistsException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Redirect URI &apos;{0}&apos; is invalid: it must be an absolute URI without a fragment or a wildcard..
+        /// </summary>
+        public static string ClientRedirectUriInvalid {
+            get {
+                return ResourceManager.GetString("ClientRedirectUriInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Client &apos;{0}&apos; does not have redirect URI &apos;{1}&apos;..
+        /// </summary>
+        public static string ClientRedirectUriNotFoundException {
+            get {
+                return ResourceManager.GetString("ClientRedirectUriNotFoundException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;refresh_token&apos; grant type requires the &apos;authorization_code&apos; grant type..
+        /// </summary>
+        public static string ClientRefreshTokenRequiresAuthorizationCode {
+            get {
+                return ResourceManager.GetString("ClientRefreshTokenRequiresAuthorizationCode", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Client &apos;{0}&apos; has been removed..
+        /// </summary>
+        public static string ClientRemovedException {
+            get {
+                return ResourceManager.GetString("ClientRemovedException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Scope &apos;{0}&apos; is invalid..
+        /// </summary>
+        public static string ClientScopeInvalid {
+            get {
+                return ResourceManager.GetString("ClientScopeInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The secret must expire later than when it is set..
+        /// </summary>
+        public static string ClientSecretExpiresAtInvalid {
+            get {
+                return ResourceManager.GetString("ClientSecretExpiresAtInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Could not find a configuration section with name &quot;accessClient&quot; or &quot;shuttle/accessClient&quot;..
         /// </summary>
         public static string ClientSectionException {
             get {
                 return ResourceManager.GetString("ClientSectionException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Client &apos;{0}&apos; cannot be given status &apos;{1}&apos;..
+        /// </summary>
+        public static string ClientStatusInvalid {
+            get {
+                return ResourceManager.GetString("ClientStatusInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Redirect URI &apos;{0}&apos; must use &apos;https&apos; for a web client..
+        /// </summary>
+        public static string ClientWebRedirectUriSchemeNotAllowed {
+            get {
+                return ResourceManager.GetString("ClientWebRedirectUriSchemeNotAllowed", resourceCulture);
             }
         }
         
@@ -104,7 +266,7 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("DuplicateIdentityAlternateNameException", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Identity &apos;{0}&apos; is already in role with id &apos;{1}&apos;..
         /// </summary>
@@ -142,6 +304,24 @@ namespace Shuttle.Access {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The alternate name &apos;{0}&apos; is already in use by another identity..
+        /// </summary>
+        public static string IdentityAlternateNameInUseException {
+            get {
+                return ResourceManager.GetString("IdentityAlternateNameInUseException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Alternate name &apos;{0}&apos; does not exist on identity &apos;{1}&apos;..
+        /// </summary>
+        public static string IdentityAlternateNameNotFoundException {
+            get {
+                return ResourceManager.GetString("IdentityAlternateNameNotFoundException", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Identity with name &apos;{0}&apos; is inactive..
         /// </summary>
         public static string IdentityInactiveException {
@@ -159,24 +339,6 @@ namespace Shuttle.Access {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to The alternate name &apos;{0}&apos; is already in use by another identity..
-        /// </summary>
-        public static string IdentityAlternateNameInUseException {
-            get {
-                return ResourceManager.GetString("IdentityAlternateNameInUseException", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Alternate name &apos;{0}&apos; does not exist on identity &apos;{1}&apos;..
-        /// </summary>
-        public static string IdentityAlternateNameNotFoundException {
-            get {
-                return ResourceManager.GetString("IdentityAlternateNameNotFoundException", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to Role id &apos;{0}&apos; does not exist on identity &apos;{1}&apos;..
         /// </summary>
@@ -212,16 +374,7 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("InvalidCredentialsException", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to The credential presented was authenticated, but the identity does not have an active session..
-        /// </summary>
-        public static string NoActiveSession {
-            get {
-                return ResourceManager.GetString("NoActiveSession", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Could not find `IssuerOptions` matching Issuer &apos;{0}&apos; with audience(s) &apos;{1}&apos;..
         /// </summary>
@@ -230,7 +383,25 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("IssuerNotFoundException", resourceCulture);
             }
         }
-
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The credential presented was authenticated, but the identity does not have an active session..
+        /// </summary>
+        public static string NoActiveSession {
+            get {
+                return ResourceManager.GetString("NoActiveSession", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Option &apos;{0}&apos; must be at least {1}..
+        /// </summary>
+        public static string OptionMinimumValue {
+            get {
+                return ResourceManager.GetString("OptionMinimumValue", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to Password authentication is not allowed.  Please use a token..
         /// </summary>
@@ -291,6 +462,15 @@ namespace Shuttle.Access {
         public static string RequiredOptionMissing {
             get {
                 return ResourceManager.GetString("RequiredOptionMissing", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Each seed client must have a unique client id..
+        /// </summary>
+        public static string SeedClientDuplicateException {
+            get {
+                return ResourceManager.GetString("SeedClientDuplicateException", resourceCulture);
             }
         }
         
@@ -363,15 +543,6 @@ namespace Shuttle.Access {
         public static string ValueAlreadySetException {
             get {
                 return ResourceManager.GetString("ValueAlreadySetException", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Option &apos;{0}&apos; must be at least {1}..
-        /// </summary>
-        public static string OptionMinimumValue {
-            get {
-                return ResourceManager.GetString("OptionMinimumValue", resourceCulture);
             }
         }
     }

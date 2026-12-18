@@ -10,6 +10,8 @@ public class AccessOptions
     public string SystemAdministratorIdentityName { get; set; } = "shuttle-admin";
     public string SystemAdministratorPassword { get; set; } = "shuttle-admin";
 
+    public ClientRegistrationOptions ClientRegistration { get; set; } = new();
+
     public TimeSpan SessionDuration { get; set; } = TimeSpan.FromHours(8);
     public TimeSpan SessionRenewalTolerance { get; set; } = TimeSpan.FromMinutes(15);
 
