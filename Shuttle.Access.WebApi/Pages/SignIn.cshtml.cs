@@ -46,6 +46,11 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
         return $"{AuthorizationServerDefaults.SignInPath}/external/{Uri.EscapeDataString(provider.Name)}?returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}";
     }
 
+    public string? GetSvg(SignInProvider provider)
+    {
+        return SignInProviders.GetSvg(apiOptions.Value.ExtensionFolder, provider);
+    }
+
     public string GetRestartUrl()
     {
         return $"{AuthorizationServerDefaults.SignInPath}?restart=true&returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}";

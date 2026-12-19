@@ -475,6 +475,10 @@ Users sign in on the issuer's own origin, so neither credentials nor the sign-in
 | `/consent` | Asks for consent for a client registered with the `Explicit` consent type; the answer is remembered as a permanent authorization |
 | `/signout` | Confirms a sign-out requested without an `id_token_hint`, and reports a completed sign-out |
 
+- The pages mimic the Portal's sign-in card and follow the browser's colour-scheme preference (the Portal's dark
+  theme, or its light theme when the browser prefers light).  They run no scripts; their stylesheet is embedded in the
+  web API and served at `/signin/site.css`.  A provider's button shows its logo from
+  `{Api:ExtensionFolder}/OAuth/{SvgFileName or provider name}.svg` when that file exists.
 - The sign-in is remembered in the `Shuttle:Access:AuthorizationServer:SignIn:CookieName` cookie (`HttpOnly`,
   `SameSite=Lax`, `Secure` outside development), which expires with `AccessOptions.SessionDuration` (sliding).
 - The password sign-in uses the usual checks (lockout after repeated failures, activation) and always reports the same
@@ -489,7 +493,23 @@ Users sign in on the issuer's own origin, so neither credentials nor the sign-in
   client id), so the sessions view shows the clients a session is used by.
 - `GET /v1/sessions/self/tenants` returns the caller's active tenants, and `GET /v1/server/configuration` returns the
   `AuthorizationServerIssuer` while the server is enabled.  The Portal uses both to sign in with the authorization code
-  flow (client id `VITE_ACCESS_CLIENT_ID`, by default `shuttle-portal`) instead of posting credentials.
+  flow (client id `VITE_ACCESS_CLIENT_ID`, by default `shuttle-portal`).
+
+#### Shuttle.Portal
+
+The Portal has no sign-in form of its own: these pages are the only sign-in, and the Portal is a client like any
+other.
+
+- Its `/sign-in` route redirects to the issuer at once (offering a *Continue to sign in* button only after a failed
+  sign-in), and `/signin-callback` completes the authorization code flow.  Signing out ends the session through
+  `/connect/endsession`, which signs the identity out everywhere.
+- Tokens are held in memory only and sent as `Bearer` to every API, so a reload signs in again silently while the
+  issuer's sign-in cookie is valid.
+- The authorization server therefore has to be enabled (`Shuttle:Access:AuthorizationServer:Enabled`) for the Portal:
+  without an `AuthorizationServerIssuer` in the server configuration it cannot sign in.  The former
+  `VITE_ACCESS_USE_AUTHORIZATION_SERVER` setting, the Portal's password form and its `/oauth` callback have been
+  removed.
+- `POST /v1/sessions` and the `/v1/oauth` endpoints remain for other callers (e.g. `Shuttle.Access.RestClient`).
 
 ### Production deployment
 

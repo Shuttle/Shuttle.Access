@@ -632,7 +632,8 @@ The phase follows §9, §10 and §12, with these differences:
 - **Portal:** the access token is sent as `Bearer` to every API. Tokens live in memory only, so a reload goes through
   `/connect/authorize` again, which returns at once while the issuer's sign-in cookie is valid (the original route is
   restored). Tenants come from the new `GET /v1/sessions/self/tenants`; the issuer from
-  `ServerConfiguration.AuthorizationServerIssuer`. The Portal keeps the legacy sign-in while the server is disabled.
+  `ServerConfiguration.AuthorizationServerIssuer`. The Portal's legacy sign-in (its password form, `/oauth` callback
+  and `VITE_ACCESS_USE_AUTHORIZATION_SERVER`) has since been removed: the Portal requires the authorization server.
 - **Development seed:** `shuttle-portal` (public, `authorization_code` + `refresh_token`, redirect URI
   `http://localhost:3005/signin-callback`) in `appsettings.Development.json`.
 

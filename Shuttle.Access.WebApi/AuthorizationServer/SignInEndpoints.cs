@@ -17,25 +17,15 @@ public static class SignInEndpoints
 
     // served from here (rather than from static files) so that the pages need nothing but the web API's own assembly;
     // the content security policy of the pages allows styles from this origin only
-    private const string Stylesheet = """
-        :root { color-scheme: light dark; --accent: #f97316; --border: #d4d4d8; --muted: #71717a; }
-        * { box-sizing: border-box; }
-        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: Canvas; color: CanvasText; }
-        main { width: 100%; max-width: 24rem; margin: 2rem 1rem; border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 0.75rem; padding: 2rem; }
-        h1 { font-size: 1.25rem; margin: 0 0 0.25rem; }
-        p { margin: 0.5rem 0; }
-        .muted { color: var(--muted); font-size: 0.875rem; }
-        .error { border: 1px solid #dc2626; color: #dc2626; border-radius: 0.5rem; padding: 0.5rem 0.75rem; margin: 1rem 0; font-size: 0.875rem; }
-        label { display: block; font-size: 0.875rem; margin: 1rem 0 0.25rem; }
-        input[type=text], input[type=password] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; font: inherit; background: Field; color: FieldText; }
-        input[readonly] { background: transparent; color: var(--muted); }
-        button, .button { display: block; width: 100%; margin-top: 1.25rem; padding: 0.625rem 0.75rem; border: 0; border-radius: 0.5rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; background: var(--accent); color: #fff; }
-        .secondary { background: transparent; color: CanvasText; border: 1px solid var(--border); margin-top: 0.75rem; }
-        .separator { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
-        .separator::before, .separator::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
-        ul { padding-left: 1.25rem; }
-        details { margin: 0.5rem 0; font-size: 0.875rem; }
-        """;
+    private static readonly Lazy<string> Stylesheet = new(() =>
+    {
+        using var stream = typeof(SignInEndpoints).Assembly.GetManifestResourceStream(StylesheetResourceName) ?? throw new InvalidOperationException($"The embedded resource '{StylesheetResourceName}' could not be found.");
+        using var reader = new StreamReader(stream);
+
+        return reader.ReadToEnd();
+    });
+
+    private const string StylesheetResourceName = "Shuttle.Access.WebApi.SignIn.css";
 
     private static async Task<IResult> Callback(HttpContext httpContext, IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IOAuthSignInService oauthSignInService, IOptions<ApiOptions> apiOptions, ILogger<OAuthGrant> logger, string? state, string? code, string? error, CancellationToken cancellationToken)
     {
@@ -115,14 +105,18 @@ public static class SignInEndpoints
             .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .ExcludeFromDescription();
 
-        app.MapGet($"{AuthorizationServerDefaults.SignInPath}/site.css", () => Results.Text(Stylesheet, "text/css"))
+        app.MapGet($"{AuthorizationServerDefaults.SignInPath}/site.css", () => Results.Text(Stylesheet.Value, "text/css"))
             .ExcludeFromDescription();
 
         return app;
     }
 }
 
-public record SignInProvider(string Name, string DisplayName);
+/// <summary>
+///     An upstream provider offered on the sign-in page; `SvgFileName` names its logo in the `OAuth` folder of the
+///     extension folder, as for the providers listed to the Portal.
+/// </summary>
+public record SignInProvider(string Name, string DisplayName, string SvgFileName);
 
 public static class SignInProviders
 {
@@ -134,6 +128,23 @@ public static class SignInProviders
     {
         return Guard.AgainstNull(oauthOptions).Providers
             .Where(pair => pair.Value.Applications.Count == 0 || pair.Value.Applications.Any(application => application.Equals("Access", StringComparison.OrdinalIgnoreCase)))
-            .Select(pair => new SignInProvider(pair.Key, string.IsNullOrWhiteSpace(pair.Value.DisplayName) ? pair.Key : pair.Value.DisplayName));
+            .Select(pair => new SignInProvider(pair.Key, string.IsNullOrWhiteSpace(pair.Value.DisplayName) ? pair.Key : pair.Value.DisplayName, string.IsNullOrWhiteSpace(pair.Value.SvgFileName) ? pair.Key : pair.Value.SvgFileName));
+    }
+
+    /// <summary>
+    ///     The logo of the provider (`{extensionFolder}/OAuth/{SvgFileName}.svg`), or null when there is none.
+    /// </summary>
+    public static string? GetSvg(string extensionFolder, SignInProvider provider)
+    {
+        Guard.AgainstNull(provider);
+
+        if (string.IsNullOrWhiteSpace(extensionFolder))
+        {
+            return null;
+        }
+
+        var path = Path.ChangeExtension(Path.Combine(extensionFolder, "OAuth", provider.SvgFileName), ".svg");
+
+        return File.Exists(path) ? File.ReadAllText(path) : null;
     }
 }

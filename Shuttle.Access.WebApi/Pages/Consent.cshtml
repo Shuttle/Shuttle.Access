@@ -2,18 +2,22 @@
 @model ConsentModel
 @{
     ViewData["Title"] = "Allow access";
+    ViewData["Icon"] = SignInIcons.ShieldCheckOutline;
+    ViewData["Subtitle"] = $"{Model.ClientName} would like to access your Shuttle Access account.";
 }
 
-<h1>Allow access</h1>
-<p><strong>@Model.ClientName</strong> would like to access your Shuttle Access account (<strong>@Model.IdentityName</strong>).</p>
+<p class="muted center">Signed in as <strong>@Model.IdentityName</strong>.</p>
 
 @if (Model.Scopes.Count > 0)
 {
     <p class="muted">It is asking for:</p>
-    <ul>
+    <ul class="scopes">
         @foreach (var scope in Model.Scopes)
         {
-            <li>@scope</li>
+            <li>
+                <partial name="_Icon" model="SignInIcons.CheckCircleOutline" />
+                <span>@scope</span>
+            </li>
         }
     </ul>
 }
@@ -24,6 +28,8 @@
     {
         <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
     }
-    <button type="submit" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentAccept">Allow</button>
-    <button type="submit" class="secondary" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentDeny">Deny</button>
+    <div class="button-row">
+        <button type="submit" class="secondary" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentDeny">Deny</button>
+        <button type="submit" name="@ConnectEndpoints.ConsentField" value="@ConnectEndpoints.ConsentAccept">Allow</button>
+    </div>
 </form>

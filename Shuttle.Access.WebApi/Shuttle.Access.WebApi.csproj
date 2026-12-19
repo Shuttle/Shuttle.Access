@@ -32,6 +32,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Remove="Pages\Shared\SignIn.css" />
+    <EmbeddedResource Include="Pages\Shared\SignIn.css" LogicalName="Shuttle.Access.WebApi.SignIn.css" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Shuttle.Access.Application\Shuttle.Access.Application.csproj" />
     <ProjectReference Include="..\Shuttle.Access.AspNetCore\Shuttle.Access.AspNetCore.csproj" />
     <ProjectReference Include="..\Shuttle.Access.EventProcessing\Shuttle.Access.EventProcessing.csproj" />

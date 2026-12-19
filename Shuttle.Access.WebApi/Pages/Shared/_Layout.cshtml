@@ -4,12 +4,27 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="dark light" />
     <title>@(ViewData["Title"] ?? "Sign in") · Shuttle Access</title>
     <link rel="stylesheet" href="@($"{AuthorizationServerDefaults.SignInPath}/site.css")" />
 </head>
 <body>
-<main>
-    @RenderBody()
+<main class="card">
+    <div class="card-accent"></div>
+    <header class="card-header">
+        <div class="avatar">
+            <partial name="_Icon" model="@(ViewData["Icon"] as string ?? SignInIcons.ShieldAccountOutline)" />
+        </div>
+        <h1 class="title">@(ViewData["Heading"] ?? ViewData["Title"] ?? "Sign in")</h1>
+        @if (ViewData["Subtitle"] is string subtitle && !string.IsNullOrWhiteSpace(subtitle))
+        {
+            <p class="subtitle">@subtitle</p>
+        }
+    </header>
+    <div class="card-body">
+        @RenderBody()
+    </div>
 </main>
+<div class="footer">Shuttle Access</div>
 </body>
 </html>
