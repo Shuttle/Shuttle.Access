@@ -5,12 +5,12 @@ using Shuttle.Contract;
 namespace Shuttle.Access.WebApi;
 
 /// <summary>
-///     Keeps the pending sign-in in a short-lived, encrypted cookie that only the second-factor pages read.
+///     Keeps the pending sign-in in a short-lived, encrypted cookie that only the sign-in page reads.
 /// </summary>
 public class PendingSignInService(IDataProtectionProvider dataProtectionProvider) : IPendingSignInService
 {
     public const string CookieName = "Shuttle.Access.SignIn.Pending";
-    public const string Purpose = "Shuttle.Access.SignIn.Pending.v1";
+    public const string Purpose = "Shuttle.Access.SignIn.Pending.v2";
 
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
@@ -40,12 +40,10 @@ public class PendingSignInService(IDataProtectionProvider dataProtectionProvider
             return null;
         }
 
-        var separator = payload.IndexOf('\n');
-
-        return separator < 1 ? null : new(payload[(separator + 1)..], payload[..separator] == "1");
+        return string.IsNullOrWhiteSpace(payload) ? null : new(payload);
     }
 
-    public void Start(HttpContext httpContext, string identityName, bool enrolmentRequired)
+    public void Start(HttpContext httpContext, string identityName)
     {
         Guard.AgainstNull(httpContext);
         Guard.AgainstEmpty(identityName);
@@ -54,7 +52,7 @@ public class PendingSignInService(IDataProtectionProvider dataProtectionProvider
 
         options.MaxAge = Lifetime;
 
-        httpContext.Response.Cookies.Append(CookieName, _dataProtector.Protect($"{(enrolmentRequired ? "1" : "0")}\n{identityName}", Lifetime), options);
+        httpContext.Response.Cookies.Append(CookieName, _dataProtector.Protect(identityName, Lifetime), options);
     }
 
     private static CookieOptions GetCookieOptions(HttpContext httpContext)

@@ -309,14 +309,13 @@ A password sign-in can require a second factor: a code from an authenticator app
 30-second time steps), or one of the identity's single-use recovery codes.  Sign-ins through an upstream OAuth provider
 are left to that provider's own MFA.
 
-- An identity registers an authenticator for itself: in the Portal (profile drawer → *Authenticator*), through the API
-  below, or at the sign-in when `Mfa:Required` is set.  Registration is confirmed with a first code and returns
-  `Mfa:RecoveryCodeCount` recovery codes, which are shown only once.
-- Once registered, every password sign-in asks for a code.  The interactive sign-in shows `/signin/mfa` after the
-  password; the legacy `POST /v1/sessions` returns `Result` `SecondFactorRequired` until the request carries the code
-  in `OneTimeCode` (with the password).  Where `Mfa:Required` is set and the identity has no authenticator, the
-  interactive sign-in registers one (`/signin/mfa/enrol`) and `POST /v1/sessions` returns
-  `SecondFactorEnrolmentRequired`.
+- Multi-factor authentication is optional per identity: an identity registers an authenticator for itself in the
+  Portal (profile drawer → *Authenticator*) or through the API below, never during a sign-in.  Registration is
+  confirmed with a first code and returns `Mfa:RecoveryCodeCount` recovery codes, which are shown only once.
+- Only an identity with a registered authenticator is asked for a code; every other identity signs in with its password
+  alone.  The interactive sign-in asks for the code on `/signin` itself once the password has been verified; the legacy
+  `POST /v1/sessions` returns `Result` `SecondFactorRequired` until the request carries the code in `OneTimeCode` (with
+  the password).
 - A code is accepted once only (its time step is recorded in the identity's event stream), within
   `Mfa:TimeStepTolerance` time steps of the server's clock.  Wrong codes count towards the same lockout as wrong
   passwords.
@@ -416,9 +415,7 @@ Users sign in on the issuer's own origin, so neither credentials nor the sign-in
 
 | Page | Purpose |
 | --- | --- |
-| `/signin` | Identity name and password (while `Api:AllowPasswordAuthentication` is set) and a button per configured `Shuttle:OAuth` provider (`/signin/external/{provider}`, returning to `/signin/callback`) |
-| `/signin/mfa` | The authenticator code (or a recovery code) after the password, for an identity with an authenticator — see [Multi-factor authentication](#multi-factor-authentication) |
-| `/signin/mfa/enrol` | Registers an authenticator after the password when `Mfa:Required` is set and the identity has none |
+| `/signin` | Identity name and password (while `Api:AllowPasswordAuthentication` is set) and a button per configured `Shuttle:OAuth` provider (`/signin/external/{provider}`, returning to `/signin/callback`); for an identity with an authenticator, the authenticator code (or a recovery code) on the same page once the password has been verified — see [Multi-factor authentication](#multi-factor-authentication) |
 | `/consent` | Asks for consent for a client registered with the `Explicit` consent type; the answer is remembered as a permanent authorization |
 | `/signout` | Confirms a sign-out requested without an `id_token_hint`, and reports a completed sign-out |
 
@@ -566,7 +563,6 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `PasswordHashIterations` | `210000` | PBKDF2-HMAC-SHA512 iterations for new password hashes (minimum `100000`) — see [Password hashing](#password-hashing) |
 | `SignInMaxFailedAttempts` | `5` | Consecutive failed password sign-ins after which the identity name is locked out |
 | `SignInLockoutDuration` | `00:15:00` | How long an identity name stays locked out |
-| `Mfa:Required` | `false` | Requires a second factor for every password sign-in — see [Multi-factor authentication](#multi-factor-authentication) |
 | `Mfa:Issuer` | `Shuttle Access` | The issuer shown in the authenticator app (no colon) |
 | `Mfa:RecoveryCodeCount` | `10` | Recovery codes issued with an authenticator (1–20) |
 | `Mfa:TimeStepTolerance` | `1` | 30-second time steps before and after the current one whose codes are accepted (0–2) |

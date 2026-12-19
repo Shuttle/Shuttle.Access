@@ -10,11 +10,5 @@ public enum SessionRequestResult
     /// <summary>
     ///     The password is correct; the authenticator code (or a recovery code) has to be supplied as well.
     /// </summary>
-    SecondFactorRequired = 4,
-
-    /// <summary>
-    ///     The password is correct, but a second factor is required and the identity has to register an authenticator
-    ///     first (interactive sign-in only).
-    /// </summary>
-    SecondFactorEnrolmentRequired = 5
+    SecondFactorRequired = 4
 }

@@ -684,8 +684,8 @@ The phase follows §9, §10 and §12, with these differences:
   code fail on the stream version, so the code is still used only once.
 - `IAuthenticationService.AuthenticateAsync(identityName, password, oneTimeCode)` and `VerifySecondFactorAsync`. The
   former two-argument call is now an extension method (password only).
-- `AuthenticationResult.Status` is one of `Failed`, `Authenticated`, `SecondFactorRequired` or
-  `SecondFactorEnrolmentRequired`.
+- `AuthenticationResult.Status` is one of `Failed`, `Authenticated` or `SecondFactorRequired` (only for an identity with
+  a registered authenticator; authenticators are registered from the profile, never during a sign-in).
 - The interactive sign-in keeps the verified password in a 5-minute, encrypted, `SameSite=Strict` cookie scoped to
   `/signin` (`IPendingSignInService`) until the second factor is verified. Nothing is signed in before then.
 - Secrets are protected with Data Protection (`IAuthenticatorSecretProtector`, purpose `Shuttle.Access.Authenticator.v1`).

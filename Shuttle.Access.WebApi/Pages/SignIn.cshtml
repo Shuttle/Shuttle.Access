@@ -1,7 +1,7 @@
 @page "/signin"
 @model SignInModel
 @{
-    ViewData["Title"] = "Sign in";
+    ViewData["Title"] = Model.CodeRequired ? "Verify" : "Sign in";
 }
 
 @if (Model.SignedInAs != null)
@@ -9,6 +9,32 @@
     <h1>Signed in</h1>
     <p class="muted">You are signed in to Shuttle Access as <strong>@Model.SignedInAs</strong>.</p>
     <a class="button secondary" href="@AuthorizationServerDefaults.SignOutPath">Sign out</a>
+}
+else if (Model.CodeRequired)
+{
+    <h1>Sign in</h1>
+    <p class="muted">Enter the 6-digit code from your authenticator app.</p>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="error" role="alert">@Model.ErrorMessage</div>
+    }
+
+    <form method="post" asp-page-handler="@SignInModel.CodeHandler">
+        <input type="hidden" asp-for="ReturnUrl" />
+        <label for="SignedInIdentityName">Identity name</label>
+        <input type="text" id="SignedInIdentityName" value="@Model.IdentityName" autocomplete="username" readonly />
+        <label asp-for="Code">Authenticator code</label>
+        <input type="text" asp-for="Code" inputmode="numeric" autocomplete="one-time-code" autofocus required />
+        <button type="submit">Sign in</button>
+    </form>
+
+    <details>
+        <summary>Lost your authenticator?</summary>
+        <p class="muted">Enter one of your recovery codes instead; each can be used once.  Without one, an administrator can remove your authenticator.</p>
+    </details>
+
+    <a class="button secondary" href="@Model.GetRestartUrl()">Use a different identity</a>
 }
 else
 {

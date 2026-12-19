@@ -8,7 +8,7 @@ public interface IPendingSignInService
 {
     void Clear(HttpContext httpContext);
     PendingSignIn? Find(HttpContext httpContext);
-    void Start(HttpContext httpContext, string identityName, bool enrolmentRequired);
+    void Start(HttpContext httpContext, string identityName);
 }
 
-public record PendingSignIn(string IdentityName, bool EnrolmentRequired);
+public record PendingSignIn(string IdentityName);

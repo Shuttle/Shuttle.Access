@@ -70,12 +70,6 @@ public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEvent
                 return await FailAsync(identityName, cancellationToken);
             }
         }
-        else if (_accessOptions.Mfa.Required)
-        {
-            await SaveRehashAsync(stream, identity, cancellationToken);
-
-            return AuthenticationResult.SecondFactorEnrolmentRequired;
-        }
 
         return await SucceedAsync(stream, identity, result, cancellationToken);
     }

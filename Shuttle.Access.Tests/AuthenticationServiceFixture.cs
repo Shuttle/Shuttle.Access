@@ -159,21 +159,6 @@ public class AuthenticationServiceFixture
     }
 
     [Test]
-    public async Task Should_require_enrolment_when_a_second_factor_is_required_async()
-    {
-        var accessOptions = new AccessOptions
-        {
-            PasswordHashIterations = AccessOptionsValidator.MinimumPasswordHashIterations,
-            Mfa = { Required = true }
-        };
-
-        var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(accessOptions)).HashPassword(Password), accessOptions: accessOptions);
-
-        Assert.That((await service.AuthenticateAsync(IdentityName, Password)).Status, Is.EqualTo(AuthenticationStatus.SecondFactorEnrolmentRequired));
-        Assert.That((await service.AuthenticateAsync(IdentityName, "wrong")).Status, Is.EqualTo(AuthenticationStatus.Failed));
-    }
-
-    [Test]
     public async Task Should_lock_out_after_repeated_wrong_codes_async()
     {
         var (service, _, _) = await GetServiceAsync(new HashingService(Options.Create(AccessOptions)).HashPassword(Password), withAuthenticator: true);

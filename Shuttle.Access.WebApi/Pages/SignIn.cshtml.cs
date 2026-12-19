@@ -1,5 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-using Microsoft.AspNetCore.Authentication;
+﻿using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -9,18 +8,30 @@ using Shuttle.OAuth;
 
 namespace Shuttle.Access.WebApi.Pages;
 
-public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IMediator mediator, IPendingSignInService pendingSignInService) : PageModel
+/// <summary>
+///     The interactive sign-in: the identity name and password and, for an identity with an authenticator, the
+///     authenticator code (or a recovery code) on the same page once the password has been verified.
+/// </summary>
+public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IMediator mediator, IPendingSignInService pendingSignInService, IAuthenticationService authenticationService) : PageModel
 {
+    public const string CodeHandler = "Code";
+
     public bool AllowPasswordAuthentication => apiOptions.Value.AllowPasswordAuthentication;
+
+    [BindProperty]
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     Set once the password has been verified for an identity with an authenticator: only the code is asked for.
+    /// </summary>
+    public bool CodeRequired { get; private set; }
 
     public string? ErrorMessage { get; private set; }
 
     [BindProperty]
-    [Required]
     public string IdentityName { get; set; } = string.Empty;
 
     [BindProperty]
-    [Required]
     public string Password { get; set; } = string.Empty;
 
     public List<SignInProvider> Providers { get; private set; } = [];
@@ -35,7 +46,12 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
         return $"{AuthorizationServerDefaults.SignInPath}/external/{Uri.EscapeDataString(provider.Name)}?returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}";
     }
 
-    public async Task OnGetAsync(string? error)
+    public string GetRestartUrl()
+    {
+        return $"{AuthorizationServerDefaults.SignInPath}?restart=true&returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}";
+    }
+
+    public async Task OnGetAsync(string? error, bool restart)
     {
         Providers = SignInProviders.Get(oauthOptions.Value).ToList();
 
@@ -45,6 +61,18 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
             "registered" => "Your identity has been registered; please sign in again shortly.",
             _ => "The sign-in failed."
         };
+
+        if (restart)
+        {
+            pendingSignInService.Clear(HttpContext);
+        }
+        else if (AllowPasswordAuthentication && pendingSignInService.Find(HttpContext) is { } pending)
+        {
+            // the password has already been verified (e.g. the page was reloaded)
+            AskForCode(pending.IdentityName);
+
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(ReturnUrl))
         {
@@ -63,9 +91,10 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
             return BadRequest();
         }
 
-        if (!ModelState.IsValid)
+        if (string.IsNullOrWhiteSpace(IdentityName) || string.IsNullOrWhiteSpace(Password))
         {
             ErrorMessage = "Enter your identity name and password.";
+
             return Page();
         }
 
@@ -76,14 +105,18 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
 
         await mediator.SendAsync(sessionRequest, HttpContext.RequestAborted);
 
-        if (sessionRequest.Result is SessionRequestResult.SecondFactorRequired or SessionRequestResult.SecondFactorEnrolmentRequired)
+        if (sessionRequest.Result == SessionRequestResult.SecondFactorRequired)
         {
-            var enrolmentRequired = sessionRequest.Result == SessionRequestResult.SecondFactorEnrolmentRequired;
+            // only for an identity that has registered an authenticator
+            pendingSignInService.Start(HttpContext, sessionRequest.IdentityName);
 
-            pendingSignInService.Start(HttpContext, sessionRequest.IdentityName, enrolmentRequired);
+            AskForCode(sessionRequest.IdentityName);
 
-            return LocalRedirect($"{(enrolmentRequired ? SignInMfaEnrolModel.Path : SignInMfaModel.Path)}?returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}");
+            return Page();
         }
+
+        // a new password sign-in replaces any pending one
+        pendingSignInService.Clear(HttpContext);
 
         if (!sessionRequest.HasSession)
         {
@@ -97,5 +130,77 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
         await SignInCookie.SignInAsync(HttpContext, sessionRequest.Session, SignInCookie.GetPasswordMethods(sessionRequest.SecondFactor));
 
         return LocalRedirect(SignInCookie.GetLocalReturnUrl(ReturnUrl));
+    }
+
+    public async Task<IActionResult> OnPostCodeAsync()
+    {
+        Providers = SignInProviders.Get(oauthOptions.Value).ToList();
+
+        if (!AllowPasswordAuthentication)
+        {
+            return BadRequest();
+        }
+
+        var pending = pendingSignInService.Find(HttpContext);
+
+        if (pending == null)
+        {
+            return Restart();
+        }
+
+        var code = Code.Trim();
+
+        AskForCode(pending.IdentityName);
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            ErrorMessage = "Enter the code from your authenticator app.";
+
+            return Page();
+        }
+
+        // counts towards the same lockout as the password
+        var result = await authenticationService.VerifySecondFactorAsync(pending.IdentityName, code, HttpContext.RequestAborted);
+
+        if (!result.Authenticated)
+        {
+            ErrorMessage = "The code is incorrect or has already been used.";
+
+            return Page();
+        }
+
+        var sessionRequest = new SessionRequest(pending.IdentityName)
+            .WithApplication(AuthorizationServerDefaults.SignInApplication)
+            .UseDirect();
+
+        await mediator.SendAsync(sessionRequest, HttpContext.RequestAborted);
+
+        pendingSignInService.Clear(HttpContext);
+
+        if (!sessionRequest.HasSession)
+        {
+            return Restart();
+        }
+
+        await SignInCookie.SignInAsync(HttpContext, sessionRequest.Session, SignInCookie.GetPasswordMethods(result.SecondFactor));
+
+        return LocalRedirect(SignInCookie.GetLocalReturnUrl(ReturnUrl));
+    }
+
+    private void AskForCode(string identityName)
+    {
+        CodeRequired = true;
+        IdentityName = identityName;
+        Password = string.Empty;
+        Code = string.Empty;
+
+        ModelState.Clear();
+    }
+
+    private IActionResult Restart()
+    {
+        pendingSignInService.Clear(HttpContext);
+
+        return LocalRedirect($"{AuthorizationServerDefaults.SignInPath}?returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}");
     }
 }

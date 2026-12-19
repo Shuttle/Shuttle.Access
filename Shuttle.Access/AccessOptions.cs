@@ -54,12 +54,6 @@ public class MfaOptions
     public int RecoveryCodeCount { get; set; } = 10;
 
     /// <summary>
-    ///     Requires a second factor for every password sign-in: an identity without an authenticator has to register one
-    ///     right after its password is verified.  Sign-ins through an upstream OAuth provider are left to that provider.
-    /// </summary>
-    public bool Required { get; set; }
-
-    /// <summary>
     ///     The number of 30-second time steps before and after the current one whose codes are accepted, for clock drift.
     /// </summary>
     public int TimeStepTolerance { get; set; } = 1;

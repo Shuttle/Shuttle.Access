@@ -41,11 +41,6 @@ public class SessionRequestParticipant(IOptions<AccessOptions> accessOptions, IA
                         message.SecondFactorRequired();
                         return;
                     }
-                    case AuthenticationStatus.SecondFactorEnrolmentRequired:
-                    {
-                        message.SecondFactorEnrolmentRequired();
-                        return;
-                    }
                     default:
                     {
                         message.Forbidden();

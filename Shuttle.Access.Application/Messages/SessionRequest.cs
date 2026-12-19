@@ -97,15 +97,6 @@ public class SessionRequest(string identityName)
         return this;
     }
 
-    public SessionRequest SecondFactorEnrolmentRequired()
-    {
-        Forbidden();
-
-        Result = SessionRequestResult.SecondFactorEnrolmentRequired;
-
-        return this;
-    }
-
     public SessionRequest SecondFactorVerified(SecondFactorType secondFactor)
     {
         SecondFactor = secondFactor;

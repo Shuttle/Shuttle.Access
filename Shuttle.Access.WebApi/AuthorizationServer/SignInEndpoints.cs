@@ -28,15 +28,12 @@ public static class SignInEndpoints
         .error { border: 1px solid #dc2626; color: #dc2626; border-radius: 0.5rem; padding: 0.5rem 0.75rem; margin: 1rem 0; font-size: 0.875rem; }
         label { display: block; font-size: 0.875rem; margin: 1rem 0 0.25rem; }
         input[type=text], input[type=password] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; font: inherit; background: Field; color: FieldText; }
+        input[readonly] { background: transparent; color: var(--muted); }
         button, .button { display: block; width: 100%; margin-top: 1.25rem; padding: 0.625rem 0.75rem; border: 0; border-radius: 0.5rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; background: var(--accent); color: #fff; }
         .secondary { background: transparent; color: CanvasText; border: 1px solid var(--border); margin-top: 0.75rem; }
         .separator { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 0.5rem; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
         .separator::before, .separator::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
         ul { padding-left: 1.25rem; }
-        .qr { margin: 1rem auto; max-width: 14rem; background: #fff; padding: 0.5rem; border-radius: 0.5rem; }
-        .qr svg { display: block; width: 100%; height: auto; }
-        .secret, .codes { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-all; }
-        .codes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem 1rem; padding: 0.75rem; border: 1px solid var(--border); border-radius: 0.5rem; margin: 1rem 0; font-size: 0.875rem; }
         details { margin: 0.5rem 0; font-size: 0.875rem; }
         """;
 

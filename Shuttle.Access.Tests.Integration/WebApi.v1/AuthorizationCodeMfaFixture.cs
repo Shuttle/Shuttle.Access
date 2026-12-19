@@ -39,20 +39,21 @@ public partial class AuthorizationCodeFixture
         var codeVerifier = Base64Url(RandomNumberGenerator.GetBytes(32));
         var codeChallenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier)));
 
-        // the password alone signs nothing in: the sign-in redirects to the second-factor page
+        // the password alone signs nothing in: the sign-in page asks for the code
         var mfaPage = await SignInAsync(client, codeChallenge, MfaPassword);
+        var mfaHtml = await mfaPage.Content.ReadAsStringAsync();
 
-        Assert.That(mfaPage.StatusCode, Is.EqualTo(HttpStatusCode.OK), await mfaPage.Content.ReadAsStringAsync());
-        Assert.That(mfaPage.RequestMessage!.RequestUri!.AbsolutePath, Is.EqualTo(SignInMfaModel.Path));
+        Assert.That(mfaPage.StatusCode, Is.EqualTo(HttpStatusCode.OK), mfaHtml);
+        Assert.That(mfaPage.RequestMessage!.RequestUri!.AbsolutePath, Is.EqualTo(AuthorizationServerDefaults.SignInPath));
+        Assert.That(mfaHtml, Does.Contain("name=\"Code\""));
+        Assert.That(mfaHtml, Does.Not.Contain("name=\"Password\""));
         Assert.That(sessions.Current, Is.Null);
 
         async Task<HttpResponseMessage> PostCodeAsync(string code)
         {
-            var html = await mfaPage.Content.ReadAsStringAsync();
-
-            return await client.PostAsync(mfaPage.RequestMessage!.RequestUri, new FormUrlEncodedContent(new Dictionary<string, string>
+            return await client.PostAsync($"{AuthorizationServerDefaults.SignInPath}?handler={SignInModel.CodeHandler}", new FormUrlEncodedContent(new Dictionary<string, string>
             {
-                ["__RequestVerificationToken"] = GetRequestVerificationToken(html),
+                ["__RequestVerificationToken"] = GetRequestVerificationToken(mfaHtml),
                 ["ReturnUrl"] = QueryHelpers.ParseQuery(mfaPage.RequestMessage.RequestUri!.Query)["returnUrl"].ToString(),
                 ["Code"] = code
             }));
@@ -75,11 +76,21 @@ public partial class AuthorizationCodeFixture
     }
 
     [Test]
-    public async Task Should_not_show_the_second_factor_page_without_a_verified_password_async()
+    public async Task Should_not_accept_a_code_without_a_verified_password_async()
     {
         await using var factory = GetFactory(new(), new());
 
-        var response = await GetClient(factory).GetAsync(SignInMfaModel.Path);
+        var client = GetClient(factory);
+        var signInPage = await client.GetAsync(AuthorizationServerDefaults.SignInPath);
+        var html = await signInPage.Content.ReadAsStringAsync();
+
+        Assert.That(html, Does.Not.Contain("name=\"Code\""));
+
+        var response = await client.PostAsync($"{AuthorizationServerDefaults.SignInPath}?handler={SignInModel.CodeHandler}", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = GetRequestVerificationToken(html),
+            ["Code"] = AuthenticatorCode
+        }));
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
         Assert.That(response.Headers.Location!.OriginalString, Does.StartWith($"{AuthorizationServerDefaults.SignInPath}?"));
