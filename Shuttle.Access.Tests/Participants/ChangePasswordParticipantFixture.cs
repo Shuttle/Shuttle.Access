@@ -29,8 +29,9 @@ public class ChangePasswordParticipantFixture
         {
             Activated = true,
             DateRegistered = DateTimeOffset.Now,
-            Name = "user"
-        });
+            Name = "user",
+            SignInMethods = IdentitySignInMethods.All
+        }).Commit();
 
         await participant.HandleAsync(changePassword, CancellationToken.None);
 

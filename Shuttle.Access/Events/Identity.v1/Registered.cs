@@ -14,4 +14,10 @@ public class Registered
     public string Name { get; set; } = string.Empty;
     public byte[] PasswordHash { get; set; } = [];
     public string RegisteredBy { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     The ways in which the identity may sign in; null (events written before the value existed) allows
+    ///     <see cref="Identity.DefaultSignInMethods" /> (`OAuth` and `OpenId`, not `Password`).
+    /// </summary>
+    public IdentitySignInMethods? SignInMethods { get; set; }
 }

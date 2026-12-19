@@ -41,7 +41,9 @@ public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEvent
 
         var verification = identity.VerifyPassword(_hashingService, password);
 
-        if (verification == PasswordVerificationResult.Failed || !identity.Activated || identity.Removed)
+        // an identity that may not sign in with a password fails in the same way as a wrong password, so that the
+        // response does not show which methods the identity allows
+        if (verification == PasswordVerificationResult.Failed || !identity.Activated || identity.Removed || !identity.AllowsSignInMethod(IdentitySignInMethods.Password))
         {
             return await FailAsync(identityName, cancellationToken);
         }
@@ -85,7 +87,7 @@ public class AuthenticationService(IOptions<AccessOptions> accessOptions, IEvent
 
         var (stream, identity) = await LoadAsync(identityName, cancellationToken);
 
-        if (stream == null || identity == null || !identity.Activated || identity.Removed || !identity.HasAuthenticator)
+        if (stream == null || identity == null || !identity.Activated || identity.Removed || !identity.HasAuthenticator || !identity.AllowsSignInMethod(IdentitySignInMethods.Password))
         {
             return await FailAsync(identityName, cancellationToken);
         }

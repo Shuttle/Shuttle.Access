@@ -25,6 +25,7 @@ public class Identity
     public Guid Id { get; set; }
 
     public ICollection<IdentityAlternateName> IdentityAlternateNames { get; set; } = [];
+    public ICollection<IdentityExternalLogin> IdentityExternalLogins { get; set; } = [];
     public ICollection<IdentityRole> IdentityRoles { get; set; } = [];
     public ICollection<IdentityTenant> IdentityTenants { get; set; } = [];
 
@@ -35,4 +36,10 @@ public class Identity
     [Required]
     [StringLength(320)]
     public string RegisteredBy { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     The `IdentitySignInMethods` flags: 1 = Password, 2 = OAuth, 4 = OpenId.
+    /// </summary>
+    [Required]
+    public int SignInMethods { get; set; } = (int)Access.Identity.DefaultSignInMethods;
 }

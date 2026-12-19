@@ -21,7 +21,7 @@ public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticati
     private readonly ILogger<JwtService> _logger = logger ?? NullLogger<JwtService>.Instance;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    public async ValueTask<string> GetIdentityNameAsync(string token)
+    public async ValueTask<JwtIdentity?> GetIdentityAsync(string token)
     {
         var jsonWebToken = _jwtHandler.ReadJsonWebToken(Guard.AgainstEmpty(token));
         var issuerOptions = GetOptions(jsonWebToken);
@@ -29,7 +29,7 @@ public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticati
         if (issuerOptions == null)
         {
             await IssuerOptionsUnavailableAsync(jsonWebToken);
-            return string.Empty;
+            return null;
         }
 
         LogMessage.JwtIssuerOptionsAvailable(_logger, GetLoggableToken(jsonWebToken, issuerOptions));
@@ -56,7 +56,16 @@ public class JwtService(IOptions<AccessAuthenticationOptions> accessAuthenticati
             LogMessage.JwtIdentityNameClaimNotFound(_logger, string.Join(", ", issuerOptions.IdentityNameClaimTypes));
         }
 
-        return claim?.Value ?? string.Empty;
+        var subject = string.IsNullOrWhiteSpace(issuerOptions.SubjectClaimType)
+            ? string.Empty
+            : jsonWebToken.Claims.FirstOrDefault(item => item.Type.Equals(issuerOptions.SubjectClaimType, StringComparison.InvariantCultureIgnoreCase))?.Value ?? string.Empty;
+
+        var authenticationMethods = jsonWebToken.Claims
+            .Where(item => item.Type.Equals("amr", StringComparison.InvariantCultureIgnoreCase))
+            .Select(item => item.Value)
+            .ToList();
+
+        return new(issuerOptions, claim?.Value ?? string.Empty, subject, authenticationMethods);
     }
 
     public async Task<TokenValidationResult> ValidateTokenAsync(string token)

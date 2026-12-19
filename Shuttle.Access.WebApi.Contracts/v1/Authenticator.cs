@@ -7,6 +7,12 @@ public class Authenticator
 {
     public int RecoveryCodesRemaining { get; set; }
     public DateTimeOffset? RegisteredAt { get; set; }
+
+    /// <summary>
+    ///     Whether an authenticator may be registered: it is the second factor of the password sign-in, so only an identity
+    ///     that may sign in with a password may have one (an upstream provider applies its own).
+    /// </summary>
+    public bool Available { get; set; }
 }
 
 /// <summary>

@@ -31,6 +31,11 @@ public class AccessSessionResolverFixture
         return httpContext;
     }
 
+    private static JwtIdentity GetJwtIdentity(string identityName, IssuerOptions? issuerOptions = null, params string[] authenticationMethods)
+    {
+        return new(issuerOptions ?? new IssuerOptions { Uri = "https://issuer.example.com" }, identityName, "subject-1", authenticationMethods);
+    }
+
     private static AccessSessionResolver GetResolver(ISessionCache sessionCache, ISessionQuery sessionQuery, IJwtService? jwtService = null, IMediator? mediator = null)
     {
         return new(Options.Create(new AccessOptions()), Options.Create(new AuthorizationServerOptions()), sessionCache, sessionQuery, jwtService ?? new Mock<IJwtService>().Object, mediator ?? new Mock<IMediator>().Object);
@@ -108,7 +113,7 @@ public class AccessSessionResolverFixture
 
         var jwtService = new Mock<IJwtService>();
 
-        jwtService.Setup(m => m.GetIdentityNameAsync(It.IsAny<string>())).ReturnsAsync(identityName);
+        jwtService.Setup(m => m.GetIdentityAsync(It.IsAny<string>())).ReturnsAsync(GetJwtIdentity(identityName));
         jwtService.Setup(m => m.ValidateTokenAsync(It.IsAny<string>())).ReturnsAsync(new TokenValidationResult { IsValid = true });
 
         var registeredSession = new Session
@@ -124,6 +129,10 @@ public class AccessSessionResolverFixture
 
         mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((message, _) => ((SessionRequest)message).Registered(Guid.NewGuid(), registeredSession))
+            .Returns(Task.FromResult(true));
+
+        mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ExternalIdentityRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<object, CancellationToken>((message, _) => ((ExternalIdentityRequest)message).Resolved(identityName))
             .Returns(Task.FromResult(true));
 
         var resolver = GetResolver(new NullSessionCache(), sessionQuery.Object, jwtService.Object, mediator.Object);
@@ -147,7 +156,7 @@ public class AccessSessionResolverFixture
 
         var jwtService = new Mock<IJwtService>();
 
-        jwtService.Setup(m => m.GetIdentityNameAsync(It.IsAny<string>())).ReturnsAsync(identityName);
+        jwtService.Setup(m => m.GetIdentityAsync(It.IsAny<string>())).ReturnsAsync(GetJwtIdentity(identityName));
         jwtService.Setup(m => m.ValidateTokenAsync(It.IsAny<string>())).ReturnsAsync(new TokenValidationResult { IsValid = true });
 
         var mediator = new Mock<IMediator>();
@@ -162,6 +171,55 @@ public class AccessSessionResolverFixture
 
         Assert.That(result.IsAuthenticated, Is.True);
         Assert.That(result.IdentityName, Is.EqualTo(identityName));
+        Assert.That(result.Session, Is.Null);
+    }
+
+    [Test]
+    public async Task Should_fail_a_bearer_token_whose_external_sign_in_is_forbidden_async()
+    {
+        var jwtService = new Mock<IJwtService>();
+
+        jwtService.Setup(m => m.GetIdentityAsync(It.IsAny<string>())).ReturnsAsync(GetJwtIdentity("password-only"));
+        jwtService.Setup(m => m.ValidateTokenAsync(It.IsAny<string>())).ReturnsAsync(new TokenValidationResult { IsValid = true });
+
+        var mediator = new Mock<IMediator>();
+
+        mediator.Setup(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ExternalIdentityRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<object, CancellationToken>((message, _) => ((ExternalIdentityRequest)message).Forbidden())
+            .Returns(Task.FromResult(true));
+
+        var result = await GetResolver(new NullSessionCache(), new Mock<ISessionQuery>().Object, jwtService.Object, mediator.Object).ResolveAsync(GetBearerHttpContext("jwt"));
+
+        Assert.That(result.IsFailure, Is.True);
+
+        mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.Is<ExternalIdentityRequest>(r => r.Method == IdentitySignInMethods.OpenId && r.Provider == "https://issuer.example.com" && r.Subject == "subject-1"), It.IsAny<CancellationToken>()), Times.Once);
+        mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<SessionRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task Should_fail_a_bearer_token_without_multi_factor_authentication_when_the_issuer_requires_it_async()
+    {
+        var issuerOptions = new IssuerOptions { Uri = "https://issuer.example.com", RequireMultiFactor = true };
+        var jwtService = new Mock<IJwtService>();
+
+        jwtService.Setup(m => m.GetIdentityAsync("pwd-only")).ReturnsAsync(GetJwtIdentity("someone", issuerOptions, "pwd"));
+        jwtService.Setup(m => m.GetIdentityAsync("with-mfa")).ReturnsAsync(GetJwtIdentity("someone", issuerOptions, "pwd", "mfa"));
+        jwtService.Setup(m => m.ValidateTokenAsync(It.IsAny<string>())).ReturnsAsync(new TokenValidationResult { IsValid = true });
+
+        var mediator = new Mock<IMediator>();
+        var resolver = GetResolver(new NullSessionCache(), new Mock<ISessionQuery>().Object, jwtService.Object, mediator.Object);
+
+        var result = await resolver.ResolveAsync(GetBearerHttpContext("pwd-only"));
+
+        Assert.That(result.IsFailure, Is.True);
+        Assert.That(result.FailureReason, Is.EqualTo(Access.Resources.MultiFactorRequired));
+
+        mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // unknown to Shuttle.Access (the mediator leaves the request unresolved): authenticated, without a session
+        result = await resolver.ResolveAsync(GetBearerHttpContext("with-mfa"));
+
+        Assert.That(result.IsAuthenticated, Is.True);
         Assert.That(result.Session, Is.Null);
     }
 }

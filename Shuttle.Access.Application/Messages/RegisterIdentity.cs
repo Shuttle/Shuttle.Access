@@ -21,6 +21,25 @@ public class RegisterIdentity(Guid id, string name, string description, byte[] p
 
     public bool HasTenantIds => _tenantIds.Count > 0;
 
+    public IdentitySignInMethods SignInMethods { get; private set; } = Identity.DefaultSignInMethods;
+
+    /// <summary>
+    ///     The account at an upstream provider by which the identity signed in, linked to the identity on registration.
+    /// </summary>
+    public IdentityExternalLogin? ExternalLogin { get; private set; }
+
+    public RegisterIdentity WithSignInMethods(IdentitySignInMethods signInMethods)
+    {
+        SignInMethods = signInMethods;
+        return this;
+    }
+
+    public RegisterIdentity WithExternalLogin(IdentitySignInMethods method, string provider, string subject)
+    {
+        ExternalLogin = string.IsNullOrWhiteSpace(subject) ? null : new(method, provider, subject);
+        return this;
+    }
+
     public RegisterIdentity AddRoleId(Guid roleId)
     {
         if (!_roleIds.Contains(roleId))

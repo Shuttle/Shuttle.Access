@@ -1,9 +1,9 @@
-﻿using Microsoft.Extensions.Options;
+﻿using System.Text.Json;
+using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Contract;
 using Shuttle.Mediator;
 using Shuttle.OAuth;
-using RegisterIdentity = Shuttle.Access.Messages.v1.RegisterIdentity;
 
 namespace Shuttle.Access.WebApi;
 
@@ -37,7 +37,7 @@ public static class SignInEndpoints
         details { margin: 0.5rem 0; font-size: 0.875rem; }
         """;
 
-    private static async Task<IResult> Callback(HttpContext httpContext, IOptions<AccessOptions> accessOptions, IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IMediator mediator, MessageDispatcher messageDispatcher, ILogger<OAuthGrant> logger, string? state, string? code, string? error, CancellationToken cancellationToken)
+    private static async Task<IResult> Callback(HttpContext httpContext, IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IOAuthSignInService oauthSignInService, IOptions<ApiOptions> apiOptions, ILogger<OAuthGrant> logger, string? state, string? code, string? error, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(error) || string.IsNullOrWhiteSpace(code) || !Guid.TryParse(state, out var grantId))
         {
@@ -45,13 +45,14 @@ public static class SignInEndpoints
         }
 
         OAuthGrant grant;
+        JsonElement data;
         string identityName;
 
         try
         {
             grant = await oauthGrantRepository.GetAsync(grantId, cancellationToken);
 
-            var data = await oauthService.GetDataAsync(grant, code, cancellationToken);
+            data = await oauthService.GetDataAsync<JsonElement>(grant, code, cancellationToken);
             var propertyName = oauthOptions.Value.GetProviderOptions(grant.ProviderName).Data.IdentityPropertyName;
 
             identityName = string.IsNullOrWhiteSpace(propertyName) ? string.Empty : data.GetProperty(propertyName).ToString();
@@ -68,46 +69,17 @@ public static class SignInEndpoints
             return Failed();
         }
 
-        var sessionRequest = await RequestSessionAsync(identityName);
+        var signIn = await oauthSignInService.SignInAsync(grant.ProviderName, identityName, data, AuthorizationServerDefaults.SignInApplication, cancellationToken);
 
-        if (sessionRequest.Result == SessionRequestResult.UnknownIdentity && apiOptions.Value.OAuthRegisterUnknownIdentities)
+        // a forbidden sign-in fails in the same way as any other, so that the response does not show why
+        if (signIn.Forbidden || !signIn.SessionRequest!.HasSession)
         {
-            var identityId = Guid.NewGuid();
-
-            await messageDispatcher.DispatchAsync(
-                () => new RegisterIdentity
-                {
-                    Id = identityId,
-                    Name = identityName,
-                    RegisteredBy = grant.ProviderName,
-                    AuditTenantId = accessOptions.Value.SystemTenantId,
-                    AuditIdentityName = "system",
-                    Activated = true
-                },
-                () => new Application.RegisterIdentity(identityId, identityName, string.Empty, [], grant.ProviderName, true, accessOptions.Value.SystemTenantId, "system"),
-                cancellationToken);
-
-            // with immediate consistency the identity is available at once; otherwise the next sign-in succeeds
-            sessionRequest = await RequestSessionAsync(identityName);
+            return Failed(signIn.RegistrationRequested ? "registered" : "failed");
         }
 
-        if (!sessionRequest.HasSession)
-        {
-            return Failed(sessionRequest.Result == SessionRequestResult.UnknownIdentity && apiOptions.Value.OAuthRegisterUnknownIdentities ? "registered" : "failed");
-        }
-
-        await SignInCookie.SignInAsync(httpContext, sessionRequest.Session, SignInCookie.ExternalMethod, grant.ProviderName);
+        await SignInCookie.SignInAsync(httpContext, signIn.SessionRequest.Session, SignInCookie.ExternalMethod, grant.ProviderName);
 
         return Results.LocalRedirect(SignInCookie.GetLocalReturnUrl(grant.Data.TryGetValue(ReturnUrlKey, out var returnUrl) ? returnUrl : null));
-
-        async Task<SessionRequest> RequestSessionAsync(string name)
-        {
-            var result = new SessionRequest(name).WithApplication(AuthorizationServerDefaults.SignInApplication).UseDirect();
-
-            await mediator.SendAsync(result, cancellationToken);
-
-            return result;
-        }
 
         IResult Failed(string reason = "failed")
         {

@@ -350,6 +350,11 @@ namespace Shuttle.Access.Data.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
 
+                    b.Property<int>("SignInMethods")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(6);
+
                     b.HasKey("Id");
 
                     b.HasIndex(new[] { "Name" }, "UX_Identity_Name")
@@ -373,6 +378,41 @@ namespace Shuttle.Access.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("IdentityAlternateName", "access");
+                });
+
+            modelBuilder.Entity("Shuttle.Access.SqlServer.Models.IdentityExternalLogin", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IdentityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("LinkedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "IdentityId" }, "IX_IdentityExternalLogin_IdentityId");
+
+                    b.HasIndex(new[] { "Method", "Provider", "Subject" }, "UX_IdentityExternalLogin_Method_Provider_Subject")
+                        .IsUnique();
+
+                    b.ToTable("IdentityExternalLogin", "access");
                 });
 
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.IdentityRole", b =>
@@ -654,6 +694,17 @@ namespace Shuttle.Access.Data.Migrations
                     b.Navigation("Identity");
                 });
 
+            modelBuilder.Entity("Shuttle.Access.SqlServer.Models.IdentityExternalLogin", b =>
+                {
+                    b.HasOne("Shuttle.Access.SqlServer.Models.Identity", "Identity")
+                        .WithMany("IdentityExternalLogins")
+                        .HasForeignKey("IdentityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Identity");
+                });
+
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.IdentityRole", b =>
                 {
                     b.HasOne("Shuttle.Access.SqlServer.Models.Identity", "Identity")
@@ -779,6 +830,8 @@ namespace Shuttle.Access.Data.Migrations
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.Identity", b =>
                 {
                     b.Navigation("IdentityAlternateNames");
+
+                    b.Navigation("IdentityExternalLogins");
 
                     b.Navigation("IdentityRoles");
 

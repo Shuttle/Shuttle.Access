@@ -172,11 +172,27 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
             .WithTenantId(systemTenantId)
             .WithName(accessOptions.Value.SystemAdministratorIdentityName), cancellationToken)).FirstOrDefault();
 
+        // the system administrator is registered with a password, so password sign-in has to be allowed explicitly
         var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, hashingService.HashPassword(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
+            .WithSignInMethods(IdentitySignInMethods.All)
             .AddTenantId(systemTenantId)
             .AddRoleId(administratorRole.Id);
 
         await mediator.SendAsync(registerIdentityMessage, cancellationToken);
+
+        // an administrator registered before the sign-in methods existed has the default methods, which exclude `Password`,
+        // so that it would no longer be able to sign in: password sign-in is allowed once, unless the methods have been set
+        if (systemAdministrator != null)
+        {
+            var allowLegacyPasswordSignIn = new AllowLegacyPasswordSignIn(systemAdministrator.Id, systemTenantId, "system");
+
+            await mediator.SendAsync(allowLegacyPasswordSignIn, cancellationToken);
+
+            if (allowLegacyPasswordSignIn.Allowed)
+            {
+                logger.LogInformation("Password sign-in has been allowed for the existing system administrator '{SystemAdministratorIdentityName}'.", accessOptions.Value.SystemAdministratorIdentityName);
+            }
+        }
 
         await SeedClientsAsync(systemTenantId, cancellationToken);
     }

@@ -13,6 +13,8 @@ public class AuthenticatorFixture
     {
         var identity = new Identity();
 
+        identity.Register("name", "description", [], "registered-by", true, IdentitySignInMethods.All);
+
         Assert.That(() => identity.UseAuthenticator(1), Throws.TypeOf<DomainException>());
 
         identity.RegisterAuthenticator("protected", ["a", "b"], DateTimeOffset.UtcNow);

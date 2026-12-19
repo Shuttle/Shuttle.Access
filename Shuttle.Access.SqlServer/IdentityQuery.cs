@@ -67,6 +67,14 @@ public class IdentityQuery(AccessDbContext accessDbContext) : IIdentityQuery
                 DateActivated = e.DateActivated,
                 AuthenticatorRegisteredAt = e.AuthenticatorRegisteredAt,
                 RegisteredBy = e.RegisteredBy,
+                SignInMethods = (IdentitySignInMethods)e.SignInMethods,
+                ExternalLogins = e.IdentityExternalLogins.Select(item => new Query.Identity.ExternalLogin
+                {
+                    Method = (IdentitySignInMethods)item.Method,
+                    Provider = item.Provider,
+                    Subject = item.Subject,
+                    LinkedAt = item.LinkedAt
+                }).OrderBy(item => item.Provider).ToList(),
                 AlternateNames = e.IdentityAlternateNames.Select(item => item.Name).ToList(),
                 Tenants = e.IdentityTenants.Select(item => new Query.Tenant
                 {
@@ -102,6 +110,10 @@ public class IdentityQuery(AccessDbContext accessDbContext) : IIdentityQuery
             ? queryable.Include(item => item.IdentityAlternateNames)
             : queryable;
 
+        queryable = specification.ShouldIncludeExternalLogins
+            ? queryable.Include(item => item.IdentityExternalLogins)
+            : queryable;
+
         queryable = specification.ShouldIncludeTenants
             ? queryable.Include(item => item.IdentityTenants).ThenInclude(item => item.Tenant)
             : queryable;
@@ -124,6 +136,13 @@ public class IdentityQuery(AccessDbContext accessDbContext) : IIdentityQuery
         if (!string.IsNullOrEmpty(specification.Name))
         {
             queryable = queryable.Where(e => e.Name == specification.Name || e.IdentityAlternateNames.Any(alternateName => alternateName.Name == specification.Name));
+        }
+
+        if (specification.SignInMethod is { } signInMethod)
+        {
+            var flags = (int)signInMethod;
+
+            queryable = queryable.Where(e => (e.SignInMethods & flags) == flags);
         }
 
         if (specification.TenantId != null)

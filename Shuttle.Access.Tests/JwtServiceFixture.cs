@@ -84,7 +84,11 @@ public class JwtServiceFixture
         var token = CreateToken(key);
 
         Assert.That((await service.ValidateTokenAsync(token)).IsValid, Is.True);
-        Assert.That(await service.GetIdentityNameAsync(token), Is.EqualTo("someone"));
+        var identity = await service.GetIdentityAsync(token);
+
+        Assert.That(identity, Is.Not.Null);
+        Assert.That(identity!.Name, Is.EqualTo("someone"));
+        Assert.That(identity.AuthenticationMethods, Is.Empty);
     }
 
     [Test]

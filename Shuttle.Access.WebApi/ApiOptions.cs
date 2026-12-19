@@ -6,6 +6,18 @@ public class ApiOptions
     public bool AllowPasswordAuthentication { get; set; } = true;
     public string ExtensionFolder { get; set; } = "./.extension";
     public bool OAuthRegisterUnknownIdentities { get; set; } = true;
+
+    /// <summary>
+    ///     How a sign-in through each Shuttle.OAuth provider (by provider name, as in `Shuttle:OAuth:Providers`) is matched to
+    ///     an identity.  A provider that is not listed links by name and has no subject identifier.
+    /// </summary>
+    public Dictionary<string, OAuthSignInOptions> OAuthSignIn { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public OAuthSignInOptions GetOAuthSignInOptions(string provider)
+    {
+        return OAuthSignIn.TryGetValue(provider, out var options) ? options : new();
+    }
+
     public TimeSpan ConfigureApplicationTimeout { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
@@ -28,6 +40,24 @@ public class ApiOptions
     ///     `https`, and the sign-in rate limit is partitioned by the caller's IP address.
     /// </summary>
     public ForwardedHeadersOptions ForwardedHeaders { get; set; } = new();
+
+    public class OAuthSignInOptions
+    {
+        /// <summary>
+        ///     When `true` (the default) an account at the provider that is not yet linked to an identity is linked to the
+        ///     identity whose name the provider reports (`Data.IdentityPropertyName`).  Set to `false` unless the provider
+        ///     verifies that name (e.g. a verified email address): an account is then used only by the identity it was
+        ///     registered with, and an identity that is known by the name already may not sign in through the provider.
+        /// </summary>
+        public bool LinkByName { get; set; } = true;
+
+        /// <summary>
+        ///     The property of the provider's user data that holds the account's stable identifier, e.g. `id` (GitHub,
+        ///     Microsoft Graph) or `sub` (an OpenID Connect `userinfo` endpoint).  Empty: the account is matched by name only,
+        ///     which requires <see cref="LinkByName" />.
+        /// </summary>
+        public string SubjectPropertyName { get; set; } = string.Empty;
+    }
 
     public class ForwardedHeadersOptions
     {

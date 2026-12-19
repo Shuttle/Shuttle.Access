@@ -20,6 +20,7 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
     public DbSet<Models.Identity> Identities { get; set; } = null!;
     public DbSet<Models.OAuthGrant> OAuthGrants { get; set; } = null!;
     public DbSet<Models.IdentityAlternateName> IdentityAlternateNames { get; set; } = null!;
+    public DbSet<Models.IdentityExternalLogin> IdentityExternalLogins { get; set; } = null!;
     public DbSet<Models.IdentityTenant> IdentityTenants { get; set; } = null!;
     public DbSet<Models.IdentityRole> IdentityRoles { get; set; } = null!;
     public DbSet<Models.Permission> Permissions { get; set; } = null!;
@@ -45,6 +46,14 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
         modelBuilder.Entity<Models.Identity>()
             .HasMany(p => p.IdentityAlternateNames)
             .WithOne(f => f.Identity);
+
+        modelBuilder.Entity<Models.Identity>()
+            .HasMany(p => p.IdentityExternalLogins)
+            .WithOne(f => f.Identity);
+
+        modelBuilder.Entity<Models.Identity>()
+            .Property(p => p.SignInMethods)
+            .HasDefaultValue((int)Identity.DefaultSignInMethods);
 
         modelBuilder.Entity<Models.Identity>()
             .HasMany(p => p.IdentityRoles)

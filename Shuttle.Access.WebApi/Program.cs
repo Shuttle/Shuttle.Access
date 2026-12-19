@@ -157,13 +157,16 @@ public class Program
             .AddEndpointsApiExplorer();
 
         services
-            .Configure<ApiOptions>(configuration.GetSection(ApiOptions.SectionName))
+            .AddOptions<ApiOptions>().Bind(configuration.GetSection(ApiOptions.SectionName)).ValidateOnStart()
+            .Services
             .AddOptions<AccessAuthenticationOptions>().Bind(configuration.GetSection(AccessAuthenticationOptions.SectionName)).ValidateOnStart()
             .Services
             .AddScoped<MessageDispatcher>()
+            .AddScoped<IOAuthSignInService, OAuthSignInService>()
             .AddSingleton<IAuthenticatorEnrolmentService, AuthenticatorEnrolmentService>()
             .AddSingleton<IPendingSignInService, PendingSignInService>()
             .AddSingleton<IValidateOptions<AccessAuthenticationOptions>, AccessAuthenticationOptionsValidator>()
+            .AddSingleton<IValidateOptions<ApiOptions>, ApiOptionsValidator>()
             .AddSingleton<IJwtService, JwtService>()
             .AddHttpClient()
             .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()

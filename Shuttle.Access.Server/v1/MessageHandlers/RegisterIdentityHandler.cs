@@ -16,6 +16,16 @@ public class RegisterIdentityHandler(IBus bus, IMediator mediator) : IMessageHan
             .AddRoleIds(message.RoleIds)
             .AddTenantIds(message.TenantIds);
 
+        if (message.SignInMethods.HasValue)
+        {
+            registerIdentity.WithSignInMethods((IdentitySignInMethods)message.SignInMethods.Value);
+        }
+
+        if (message.ExternalLogin != null)
+        {
+            registerIdentity.WithExternalLogin((IdentitySignInMethods)message.ExternalLogin.Method, message.ExternalLogin.Provider, message.ExternalLogin.Subject);
+        }
+
         await mediator.SendAsync(registerIdentity, cancellationToken);
     }
 }

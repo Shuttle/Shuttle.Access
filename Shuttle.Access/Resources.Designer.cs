@@ -608,5 +608,77 @@ namespace Shuttle.Access {
                 return ResourceManager.GetString("IdentityNotFoundException", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to An external login is linked by &apos;OAuth&apos; or &apos;OpenId&apos; only, not by &apos;{0}&apos;..
+        /// </summary>
+        public static string ExternalLoginMethodException {
+            get {
+                return ResourceManager.GetString("ExternalLoginMethodException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;{0}&apos; login is already linked to identity &apos;{1}&apos;..
+        /// </summary>
+        public static string ExternalLoginAlreadyLinkedException {
+            get {
+                return ResourceManager.GetString("ExternalLoginAlreadyLinkedException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identity &apos;{0}&apos; is already linked to another &apos;{1}&apos; account..
+        /// </summary>
+        public static string ExternalLoginProviderAlreadyLinkedException {
+            get {
+                return ResourceManager.GetString("ExternalLoginProviderAlreadyLinkedException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The &apos;{0}&apos; login is not linked to identity &apos;{1}&apos;..
+        /// </summary>
+        public static string ExternalLoginNotFoundException {
+            get {
+                return ResourceManager.GetString("ExternalLoginNotFoundException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identity &apos;{0}&apos; has no password..
+        /// </summary>
+        public static string PasswordNotSetException {
+            get {
+                return ResourceManager.GetString("PasswordNotSetException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Identity &apos;{0}&apos; may not sign in with a password..
+        /// </summary>
+        public static string PasswordSignInNotAllowedException {
+            get {
+                return ResourceManager.GetString("PasswordSignInNotAllowedException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is not a valid combination of sign-in methods; at least one of &apos;Password&apos;, &apos;OAuth&apos; or &apos;OpenId&apos; is required..
+        /// </summary>
+        public static string SignInMethodsInvalidException {
+            get {
+                return ResourceManager.GetString("SignInMethodsInvalidException", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The token does not show that multi-factor authentication was used, which its issuer requires..
+        /// </summary>
+        public static string MultiFactorRequired {
+            get {
+                return ResourceManager.GetString("MultiFactorRequired", resourceCulture);
+            }
+        }
     }
 }

@@ -287,6 +287,60 @@ A session records both names separately: `IdentityName` is always the identity's
 `SignInName` is whatever name was actually presented when the session was registered — which may be an alternate
 name, and may since have diverged from `IdentityName` if the identity was renamed or promoted.
 
+### Sign-in methods
+
+Each identity carries the ways in which it may sign in, as `IdentitySignInMethods` flags:
+
+| Flag | Value | Sign-in |
+| --- | --- | --- |
+| `Password` | `1` | Identity name and password (`/signin`, `POST /v1/sessions`), with the authenticator as a second factor |
+| `OAuth` | `2` | An upstream Shuttle.OAuth provider (`/signin/external/{provider}`, the `/v1/oauth` endpoints) |
+| `OpenId` | `4` | A bearer JWT from one of the configured `Issuers` |
+
+- An identity registered without any flags, as well as one registered before the flags existed, allows `OAuth` and
+  `OpenId` (`6`, `Identity.DefaultSignInMethods`) but **not** `Password`: password sign-in always has to be allowed
+  explicitly.  A registration that includes a password therefore has to include `Password` in its flags, and existing
+  identities that still sign in with a password have to be given it before deploying.  The system administrator is
+  registered with all of them (`7`); an existing system administrator is given `Password` once, at start-up, if its
+  methods are still the legacy default (it is left as it is once its methods have been set, so removing `Password`
+  from it is not undone).  An identity registered by an OAuth sign-in allows `OAuth` only.  At least one method is
+  required.
+- A sign-in by a method the identity does not allow fails in the same way as a wrong password, so that the response
+  does not show which methods an identity allows.  The check reads the identity's event stream, so it applies at once
+  whatever the consistency mode; for a bearer JWT it is made on every request.
+- Removing `Password` also removes the identity's authenticator and clears its password (`AuthenticatorRemoved`,
+  `PasswordRemoved`).  Without `Password` an identity cannot register an authenticator, have a password set or reset,
+  or receive a password reset token: MFA for the other methods is applied by the provider (see `RequireMultiFactor`).
+- Removing a method, or unlinking an external login, deletes the identity's sessions, since they may have been
+  established through it.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `PATCH /v1/identities/{id}/sign-in-methods` | `{ SignInMethods }` sets the flags |
+| `DELETE /v1/identities/{id}/external-logins?method=&provider=&subject=` | Unlinks an external login |
+
+Both are authorized against `AccessPermissions.Identities.Register`.  `POST /v1/identities` accepts an optional
+`SignInMethods` (a `Password` is refused when the flags do not include `Password`), and `POST /v1/identities/search`
+accepts `SignInMethod` (identities that allow every given flag) and `ShouldIncludeExternalLogins`.
+
+### External logins
+
+An account at an upstream provider is linked to an identity by the provider's stable subject identifier (the
+`IdentityExternalLogin` read model, unique per method, provider and subject), rather than by the name the provider
+reports:
+
+- A linked account signs in as its identity whatever name the provider reports, e.g. after a rename at the provider.
+- An account that is not linked is matched by name only when the provider *links by name*
+  (`Api:OAuthSignIn:{provider}:LinkByName`, `Issuers[]:LinkByName`, both `true` by default so that existing
+  deployments behave as before); it is then linked on that first sign-in.  Set `LinkByName` to `false` for a provider
+  that does not verify the name it reports (e.g. an unverified email address): an account is then used only by the
+  identity it was registered or linked with, and an identity that already has the name may not sign in through it.
+- An identity has at most one linked account per provider: another account at the provider that reports the same name
+  is refused.
+- The subject of an OAuth provider is read from its user data (`Api:OAuthSignIn:{provider}:SubjectPropertyName`, e.g.
+  `id` for GitHub); without one the account is matched by name only.  The subject of a JWT is its `SubjectClaimType`
+  claim (`sub`).
+
 ## Password hashing
 
 Passwords are hashed with PBKDF2-HMAC-SHA512 using a random 16-byte salt per hash (`IHashingService.HashPassword`/`VerifyPassword`).  The hash is
@@ -307,7 +361,9 @@ that way should have their password reset.
 
 A password sign-in can require a second factor: a code from an authenticator app (TOTP, RFC 6238: HMAC-SHA1, 6 digits,
 30-second time steps), or one of the identity's single-use recovery codes.  Sign-ins through an upstream OAuth provider
-are left to that provider's own MFA.
+are left to that provider's own MFA, so only an identity that allows the `Password` [sign-in method](#sign-in-methods)
+may register an authenticator (`Available` on `GET /v1/identities/self/authenticator`).  An issuer of bearer JWTs can
+be required to have applied MFA with `RequireMultiFactor`.
 
 - Multi-factor authentication is optional per identity: an identity registers an authenticator for itself in the
   Portal (profile drawer → *Authenticator*) or through the API below, never during a sign-in.  Registration is
@@ -575,6 +631,8 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | --- | --- | --- |
 | `AllowPasswordAuthentication` | `true` | Whether `POST /v1/sessions` accepts an identity name/password body |
 | `OAuthRegisterUnknownIdentities` | `true` | Whether a successful OAuth sign-in registers a new identity when none exists |
+| `OAuthSignIn:{provider}:LinkByName` | `true` | Whether an account at the provider that is not linked yet is linked to the identity with the name it reports — see [External logins](#external-logins) |
+| `OAuthSignIn:{provider}:SubjectPropertyName` | *(empty)* | The property of the provider's user data holding the account's stable identifier (e.g. `id`); required when `LinkByName` is `false` |
 | `ExtensionFolder` | `./.extension` | Folder Shuttle.Access.WebApi looks in for OAuth provider SVG icons (`{ExtensionFolder}/OAuth/{provider}.svg`) |
 | `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal).  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
 | `SignInRateLimitPermitLimit` | `20` | Requests permitted per client IP address per window on the credential endpoints (`POST /v1/sessions`, the OAuth endpoints, password change/reset); excess requests receive `429 Too Many Requests` |
@@ -607,6 +665,10 @@ Each entry in `Issuers` additionally accepts:
 | --- | --- | --- |
 | `RequireAudience` | `true` | At least one entry in `Audiences` is required, so that a token the issuer minted for another application is never accepted.  Startup fails for an issuer without `Audiences` unless this is explicitly `false` |
 | `JwksRefreshMinimumInterval` | `00:05:00` | A token signed with a key missing from the cached key set (e.g. after the issuer rotated its keys) triggers a re-fetch of `JwksUri`, at most once per this interval |
+| `SubjectClaimType` | `sub` | The claim holding the stable identifier by which the token's subject is linked to an identity |
+| `LinkByName` | `true` | Whether a subject that is not linked yet is linked to the identity named by `IdentityNameClaimTypes` — see [External logins](#external-logins) |
+| `RequireMultiFactor` | `false` | Accept a token only when its `amr` claim holds one of `MultiFactorAmrValues`, i.e. the issuer applied MFA |
+| `MultiFactorAmrValues` | `["mfa", "otp", "hwk", "swk", "fpt"]` | The `amr` values (RFC 8176) that show multi-factor authentication |
 
 ### `Shuttle:Access:AuthorizationServer` — `Shuttle.Access.WebApi`
 

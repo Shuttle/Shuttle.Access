@@ -55,7 +55,8 @@ public static class AuthenticatorEndpoints
         return Results.Ok(new Authenticator
         {
             RegisteredAt = message.RegisteredAt,
-            RecoveryCodesRemaining = message.RecoveryCodesRemaining
+            RecoveryCodesRemaining = message.RecoveryCodesRemaining,
+            Available = message.PasswordSignInAllowed
         });
     }
 
@@ -153,6 +154,11 @@ public static class AuthenticatorEndpoints
 
         await mediator.SendAsync(message);
 
+        if (!message.PasswordSignInAllowed)
+        {
+            return Results.BadRequest(string.Format(Access.Resources.PasswordSignInNotAllowedException, sessionContext.Session.IdentityName));
+        }
+
         return message.RegisteredAt.HasValue
             ? Results.Conflict()
             : Results.Ok(authenticatorEnrolmentService.Begin(sessionContext.Session.IdentityName));
@@ -174,6 +180,11 @@ public static class AuthenticatorEndpoints
 
         await mediator.SendAsync(existing);
 
+        if (!existing.PasswordSignInAllowed)
+        {
+            return (AuthenticatorRegistrationResult.NotAllowed, []);
+        }
+
         if (existing.RegisteredAt.HasValue)
         {
             return (AuthenticatorRegistrationResult.AlreadyRegistered, []);
@@ -191,5 +202,10 @@ public enum AuthenticatorRegistrationResult
 {
     InvalidCode = 0,
     AlreadyRegistered = 1,
-    Registered = 2
+    Registered = 2,
+
+    /// <summary>
+    ///     The identity may not sign in with a password, of which the authenticator is the second factor.
+    /// </summary>
+    NotAllowed = 3
 }

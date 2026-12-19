@@ -320,4 +320,35 @@
     <value>Could not find an identity with id '{0}'.</value>
     <comment>{0} = identity id</comment>
   </data>
+  <data name="ExternalLoginMethodException" xml:space="preserve">
+    <value>An external login is linked by 'OAuth' or 'OpenId' only, not by '{0}'.</value>
+    <comment>{0} = sign-in method</comment>
+  </data>
+  <data name="ExternalLoginAlreadyLinkedException" xml:space="preserve">
+    <value>The '{0}' login is already linked to identity '{1}'.</value>
+    <comment>{0} = provider, {1} = identity name</comment>
+  </data>
+  <data name="ExternalLoginProviderAlreadyLinkedException" xml:space="preserve">
+    <value>Identity '{0}' is already linked to another '{1}' account.</value>
+    <comment>{0} = identity name, {1} = provider</comment>
+  </data>
+  <data name="ExternalLoginNotFoundException" xml:space="preserve">
+    <value>The '{0}' login is not linked to identity '{1}'.</value>
+    <comment>{0} = provider, {1} = identity name</comment>
+  </data>
+  <data name="PasswordNotSetException" xml:space="preserve">
+    <value>Identity '{0}' has no password.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="PasswordSignInNotAllowedException" xml:space="preserve">
+    <value>Identity '{0}' may not sign in with a password.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="SignInMethodsInvalidException" xml:space="preserve">
+    <value>'{0}' is not a valid combination of sign-in methods; at least one of 'Password', 'OAuth' or 'OpenId' is required.</value>
+    <comment>{0} = sign-in methods</comment>
+  </data>
+  <data name="MultiFactorRequired" xml:space="preserve">
+    <value>The token does not show that multi-factor authentication was used, which its issuer requires.</value>
+  </data>
 </root>

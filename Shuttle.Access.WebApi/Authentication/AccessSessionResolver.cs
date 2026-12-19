@@ -120,7 +120,44 @@ public class AccessSessionResolver(IOptions<AccessOptions> accessOptions, IOptio
                 return SessionResolutionResult.Failure(tokenValidationResult.Exception?.Message ?? Access.Resources.InvalidAuthorizationHeader);
             }
 
-            identityName = await _jwtService.GetIdentityNameAsync(token);
+            var jwtIdentity = await _jwtService.GetIdentityAsync(token);
+
+            if (jwtIdentity == null || string.IsNullOrWhiteSpace(jwtIdentity.Name))
+            {
+                AspNetCore.LogMessage.IdentityNameClaimNotFound(_logger);
+
+                return SessionResolutionResult.Failure(Access.Resources.IdentityNameClaimNotFound);
+            }
+
+            if (!jwtIdentity.IssuerOptions.IsMultiFactorSatisfied(jwtIdentity.AuthenticationMethods))
+            {
+                LogMessage.MultiFactorRequired(_logger, jwtIdentity.IssuerOptions.Uri, jwtIdentity.Name);
+
+                return SessionResolutionResult.Failure(Access.Resources.MultiFactorRequired);
+            }
+
+            // checked on every request, against the identity's event stream, so that a change to the identity's sign-in
+            // methods or linked logins applies at once (even to a session established before the change)
+            var externalIdentityRequest = new ExternalIdentityRequest(IdentitySignInMethods.OpenId, jwtIdentity.IssuerOptions.Uri, jwtIdentity.Subject, jwtIdentity.Name, jwtIdentity.IssuerOptions.LinkByName);
+
+            await _mediator.SendAsync(externalIdentityRequest, cancellationToken);
+
+            switch (externalIdentityRequest.Result)
+            {
+                case ExternalIdentityRequestResult.Forbidden:
+                {
+                    LogMessage.ExternalSignInForbidden(_logger, nameof(IdentitySignInMethods.OpenId), jwtIdentity.IssuerOptions.Uri, jwtIdentity.Name);
+
+                    return SessionResolutionResult.Failure(Access.Resources.InvalidAuthorizationHeader);
+                }
+                case ExternalIdentityRequestResult.Unknown:
+                {
+                    // the caller is authenticated, but is not a known Shuttle.Access identity, so has no session
+                    return SessionResolutionResult.Authenticated(jwtIdentity.Name, tenantId);
+                }
+            }
+
+            identityName = externalIdentityRequest.IdentityName;
         }
 
         if (string.IsNullOrWhiteSpace(identityName))

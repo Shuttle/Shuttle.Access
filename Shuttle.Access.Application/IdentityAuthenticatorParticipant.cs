@@ -39,7 +39,7 @@ public class IdentityAuthenticatorParticipant(IEventStore eventStore, TimeProvid
 
         var (_, identity) = await LoadAsync(message.IdentityId, cancellationToken);
 
-        message.Assign(identity.AuthenticatorRegisteredAt, identity.RecoveryCodesRemaining);
+        message.Assign(identity.AuthenticatorRegisteredAt, identity.RecoveryCodesRemaining, identity.AllowsSignInMethod(IdentitySignInMethods.Password));
     }
 
     public async Task HandleAsync(RegisterIdentityRecoveryCodes message, CancellationToken cancellationToken = default)

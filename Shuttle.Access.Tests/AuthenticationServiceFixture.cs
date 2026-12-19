@@ -48,7 +48,7 @@ public class AuthenticationServiceFixture
 
         var stream = await eventStore.GetAsync(id);
 
-        stream.Add(new Registered { Name = IdentityName, PasswordHash = passwordHash, DateRegistered = DateTimeOffset.UtcNow });
+        stream.Add(new Registered { Name = IdentityName, PasswordHash = passwordHash, DateRegistered = DateTimeOffset.UtcNow, SignInMethods = IdentitySignInMethods.All });
 
         if (activated)
         {

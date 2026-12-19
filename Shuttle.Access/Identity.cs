@@ -15,8 +15,29 @@ public class Identity
     private readonly List<Guid> _roleIds = [];
     private readonly List<string> _alternateNames = [];
     private readonly List<string> _recoveryCodeHashes = [];
+    private readonly List<IdentityExternalLogin> _externalLogins = [];
     private byte[]? _passwordHash;
     public bool Activated => DateActivated.HasValue;
+
+    /// <summary>
+    ///     The sign-in methods of an identity that is registered without any (or before the methods existed): everything
+    ///     but `Password`, which has to be allowed explicitly.
+    /// </summary>
+    public const IdentitySignInMethods DefaultSignInMethods = IdentitySignInMethods.OAuth | IdentitySignInMethods.OpenId;
+
+    /// <summary>
+    ///     The ways in which the identity may sign in.  An identity registered without any (or before the value existed)
+    ///     allows <see cref="DefaultSignInMethods" />.
+    /// </summary>
+    public IdentitySignInMethods SignInMethods { get; private set; } = DefaultSignInMethods;
+
+    /// <summary>
+    ///     The identity was registered before the sign-in methods existed and they have not been set since, so that its
+    ///     <see cref="SignInMethods" /> are the <see cref="DefaultSignInMethods" /> rather than a choice that was made.
+    /// </summary>
+    public bool HasLegacySignInMethods { get; private set; }
+
+    public IReadOnlyList<IdentityExternalLogin> ExternalLogins => _externalLogins.AsReadOnly();
 
     /// <summary>
     ///     The encrypted shared secret of the identity's authenticator app (see <see cref="IAuthenticatorSecretProtector" />).
@@ -110,6 +131,8 @@ public class Identity
         Name = registered.Name;
         Description = registered.Description;
         _passwordHash = registered.PasswordHash;
+        SignInMethods = registered.SignInMethods ?? DefaultSignInMethods;
+        HasLegacySignInMethods = !registered.SignInMethods.HasValue;
 
         Removed = false;
 
@@ -226,6 +249,9 @@ public class Identity
     public AuthenticatorRegistered RegisterAuthenticator(string protectedSecret, IEnumerable<string> recoveryCodeHashes, DateTimeOffset registeredAt)
     {
         Guard.AgainstEmpty(protectedSecret);
+
+        // the authenticator is the second factor of the password sign-in; an upstream provider applies its own
+        GuardPasswordSignIn();
 
         if (HasAuthenticator)
         {
@@ -371,8 +397,15 @@ public class Identity
             : PasswordVerificationResult.Failed;
     }
 
-    public Registered Register(string name, string description, byte[] passwordHash, string registeredBy, bool activated)
+    public Registered Register(string name, string description, byte[] passwordHash, string registeredBy, bool activated, IdentitySignInMethods signInMethods = DefaultSignInMethods)
     {
+        GuardSignInMethods(signInMethods);
+
+        if (passwordHash is { Length: > 0 } && !signInMethods.Allows(IdentitySignInMethods.Password))
+        {
+            throw new DomainException(string.Format(Resources.PasswordSignInNotAllowedException, name));
+        }
+
         return On(new Registered
         {
             Name = name,
@@ -380,12 +413,171 @@ public class Identity
             PasswordHash = passwordHash,
             RegisteredBy = registeredBy,
             DateRegistered = DateTimeOffset.UtcNow,
-            Activated = activated
+            Activated = activated,
+            SignInMethods = signInMethods
         });
+    }
+
+    public bool AllowsSignInMethod(IdentitySignInMethods method)
+    {
+        return SignInMethods.Allows(method);
+    }
+
+    public bool HasExternalLogin(IdentitySignInMethods method, string provider, string subject)
+    {
+        return _externalLogins.Any(item => item.Matches(method, provider, subject));
+    }
+
+    /// <summary>
+    ///     Whether an account at the provider other than <paramref name="subject" /> is linked already.
+    /// </summary>
+    public bool HasOtherExternalLogin(IdentitySignInMethods method, string provider, string subject)
+    {
+        return _externalLogins.Any(item => item.IsProvider(method, provider) && !item.Subject.Equals(subject, StringComparison.Ordinal));
+    }
+
+    public ExternalLoginLinked LinkExternalLogin(IdentitySignInMethods method, string provider, string subject, DateTimeOffset linkedAt)
+    {
+        var externalLogin = new IdentityExternalLogin(method, provider, subject);
+
+        if (HasExternalLogin(method, provider, subject))
+        {
+            throw new DomainException(string.Format(Resources.ExternalLoginAlreadyLinkedException, provider, Name));
+        }
+
+        if (HasOtherExternalLogin(method, provider, subject))
+        {
+            throw new DomainException(string.Format(Resources.ExternalLoginProviderAlreadyLinkedException, Name, provider));
+        }
+
+        return On(new ExternalLoginLinked
+        {
+            Method = externalLogin.Method,
+            Provider = externalLogin.Provider,
+            Subject = externalLogin.Subject,
+            LinkedAt = linkedAt
+        });
+    }
+
+    public ExternalLoginUnlinked UnlinkExternalLogin(IdentitySignInMethods method, string provider, string subject)
+    {
+        return !HasExternalLogin(method, provider, subject)
+            ? throw new InvalidOperationException(string.Format(Resources.ExternalLoginNotFoundException, provider, Name))
+            : On(new ExternalLoginUnlinked
+            {
+                Method = method,
+                Provider = provider,
+                Subject = subject
+            });
+    }
+
+    public PasswordRemoved RemovePassword(DateTimeOffset removedAt)
+    {
+        if (!HasPassword)
+        {
+            throw new DomainException(string.Format(Resources.PasswordNotSetException, Name));
+        }
+
+        return On(new PasswordRemoved
+        {
+            RemovedAt = removedAt
+        });
+    }
+
+    /// <summary>
+    ///     Sets the ways in which the identity may sign in.  Without `Password` the identity's authenticator is removed and
+    ///     its password cleared as well, so the returned events are to be added to the stream in order.
+    /// </summary>
+    public IEnumerable<object> SetSignInMethods(IdentitySignInMethods signInMethods, DateTimeOffset at)
+    {
+        GuardSignInMethods(signInMethods);
+
+        if (signInMethods == SignInMethods)
+        {
+            throw new DomainException(string.Format(Resources.PropertyUnchangedException, nameof(SignInMethods), SignInMethods));
+        }
+
+        var result = new List<object>();
+
+        if (!signInMethods.Allows(IdentitySignInMethods.Password))
+        {
+            if (HasAuthenticator)
+            {
+                result.Add(RemoveAuthenticator(at));
+            }
+
+            if (HasPassword)
+            {
+                result.Add(RemovePassword(at));
+            }
+        }
+
+        result.Add(On(new SignInMethodsSet
+        {
+            SignInMethods = signInMethods
+        }));
+
+        return result;
+    }
+
+    private void GuardPasswordSignIn()
+    {
+        if (!AllowsSignInMethod(IdentitySignInMethods.Password))
+        {
+            throw new DomainException(string.Format(Resources.PasswordSignInNotAllowedException, Name));
+        }
+    }
+
+    private static void GuardSignInMethods(IdentitySignInMethods signInMethods)
+    {
+        if (!signInMethods.IsValid())
+        {
+            throw new DomainException(string.Format(Resources.SignInMethodsInvalidException, signInMethods));
+        }
+    }
+
+    private ExternalLoginLinked On(ExternalLoginLinked externalLoginLinked)
+    {
+        Guard.AgainstNull(externalLoginLinked);
+
+        _externalLogins.Add(new(externalLoginLinked.Method, externalLoginLinked.Provider, externalLoginLinked.Subject));
+
+        return externalLoginLinked;
+    }
+
+    private ExternalLoginUnlinked On(ExternalLoginUnlinked externalLoginUnlinked)
+    {
+        Guard.AgainstNull(externalLoginUnlinked);
+
+        _externalLogins.RemoveAll(item => item.Matches(externalLoginUnlinked.Method, externalLoginUnlinked.Provider, externalLoginUnlinked.Subject));
+
+        return externalLoginUnlinked;
+    }
+
+    private PasswordRemoved On(PasswordRemoved passwordRemoved)
+    {
+        Guard.AgainstNull(passwordRemoved);
+
+        _passwordHash = null;
+        PasswordResetToken = null;
+
+        return passwordRemoved;
+    }
+
+    private SignInMethodsSet On(SignInMethodsSet signInMethodsSet)
+    {
+        Guard.AgainstNull(signInMethodsSet);
+
+        SignInMethods = signInMethodsSet.SignInMethods;
+        HasLegacySignInMethods = false;
+
+        return signInMethodsSet;
     }
 
     public PasswordResetTokenRegistered RegisterPasswordResetToken()
     {
+        GuardPasswordSignIn();
+
         if (HasPasswordResetToken)
         {
             throw new DomainException(Resources.RegisterPasswordResetTokenException);
@@ -450,6 +642,8 @@ public class Identity
         {
             throw new ArgumentException(Resources.PasswordHashException);
         }
+
+        GuardPasswordSignIn();
 
         return On(new PasswordSet
         {
