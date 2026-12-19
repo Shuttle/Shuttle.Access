@@ -39,7 +39,18 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>
+    ///     Set when the client asked for the identity to be selected (`prompt=select_account`) while signed in: the
+    ///     identity may continue as this one or sign in with a different identity.
+    /// </summary>
+    public string? SelectAccountAs { get; private set; }
+
     public string? SignedInAs { get; private set; }
+
+    public string GetContinueUrl()
+    {
+        return SignInCookie.GetLocalReturnUrl(ReturnUrl);
+    }
 
     public string GetExternalUrl(SignInProvider provider)
     {
@@ -56,9 +67,23 @@ public class SignInModel(IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions>
         return $"{AuthorizationServerDefaults.SignInPath}?restart=true&returnUrl={Uri.EscapeDataString(SignInCookie.GetLocalReturnUrl(ReturnUrl))}";
     }
 
-    public async Task OnGetAsync(string? error, bool restart)
+    public async Task OnGetAsync(string? error, bool restart, bool selectAccount)
     {
         Providers = SignInProviders.Get(oauthOptions.Value).ToList();
+
+        if (selectAccount && !string.IsNullOrWhiteSpace(ReturnUrl))
+        {
+            pendingSignInService.Clear(HttpContext);
+
+            var signedIn = await HttpContext.AuthenticateAsync(AuthorizationServerDefaults.SignInScheme);
+
+            if (signedIn.Succeeded && !string.IsNullOrWhiteSpace(signedIn.Principal.Identity?.Name))
+            {
+                SelectAccountAs = signedIn.Principal.Identity.Name;
+
+                return;
+            }
+        }
 
         ErrorMessage = error switch
         {

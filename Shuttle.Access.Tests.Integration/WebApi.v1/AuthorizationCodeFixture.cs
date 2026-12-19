@@ -443,6 +443,38 @@ public partial class AuthorizationCodeFixture
     }
 
     [Test]
+    public async Task Should_let_a_signed_in_identity_select_the_account_async()
+    {
+        await using var factory = GetFactory(new(), new());
+
+        var client = GetClient(factory);
+        var codeVerifier = Base64Url(RandomNumberGenerator.GetBytes(32));
+        var codeChallenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier)));
+
+        await RedeemAsync(client, await SignInAsync(client, codeChallenge), codeVerifier);
+
+        // signed in, yet the identity is asked whether to continue as the current one
+        var authorization = await client.GetAsync(GetAuthorizeUrl(codeChallenge, "select_account"));
+
+        Assert.That(authorization.Headers.Location?.OriginalString, Does.StartWith($"{AuthorizationServerDefaults.SignInPath}?selectAccount=true"));
+
+        var selectAccountPage = await FollowAsync(client, authorization);
+        var html = await selectAccountPage.Content.ReadAsStringAsync();
+
+        Assert.That(html, Does.Contain($"Continue as {IdentityName}"));
+        Assert.That(html, Does.Contain("Use a different identity"));
+
+        var returnUrl = QueryHelpers.ParseQuery(selectAccountPage.RequestMessage!.RequestUri!.Query)["returnUrl"].ToString();
+
+        Assert.That(returnUrl, Does.Not.Contain("select_account"));
+
+        // continuing returns to the authorization endpoint, which no longer asks
+        var tokens = await RedeemAsync(client, await client.GetAsync(returnUrl), codeVerifier);
+
+        Assert.That(tokens.GetProperty("access_token").GetString(), Is.Not.Empty);
+    }
+
+    [Test]
     public async Task Should_ask_for_consent_async()
     {
         await using var factory = GetFactory(new(), new(), ClientConsentType.Explicit);

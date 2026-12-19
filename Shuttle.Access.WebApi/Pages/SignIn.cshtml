@@ -1,7 +1,14 @@
 @page "/signin"
 @model SignInModel
 @{
-    if (Model.SignedInAs != null)
+    if (Model.SelectAccountAs != null)
+    {
+        ViewData["Title"] = "Choose an identity";
+        ViewData["Heading"] = "Sign in";
+        ViewData["Icon"] = SignInIcons.AccountCheckOutline;
+        ViewData["Subtitle"] = "Continue with the identity you are signed in with, or use a different one.";
+    }
+    else if (Model.SignedInAs != null)
     {
         ViewData["Title"] = "Signed in";
         ViewData["Icon"] = SignInIcons.AccountCheckOutline;
@@ -29,7 +36,20 @@
     </div>
 }
 
-@if (Model.SignedInAs != null)
+@if (Model.SelectAccountAs != null)
+{
+    <div class="buttons">
+        <a class="button" href="@Model.GetContinueUrl()">
+            <partial name="_Icon" model="SignInIcons.AccountCheckOutline" />
+            Continue as @Model.SelectAccountAs
+        </a>
+        <a class="button secondary" href="@Model.GetRestartUrl()">
+            <partial name="_Icon" model="SignInIcons.AccountOutline" />
+            Use a different identity
+        </a>
+    </div>
+}
+else if (Model.SignedInAs != null)
 {
     <p class="muted center">Signed in as <strong>@Model.SignedInAs</strong>.</p>
     <a class="button secondary" href="@AuthorizationServerDefaults.SignOutPath">

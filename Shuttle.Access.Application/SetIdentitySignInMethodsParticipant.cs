@@ -23,11 +23,7 @@ public class SetIdentitySignInMethodsParticipant(IEventStore eventStore, TimePro
             throw new ApplicationException(string.Format(Access.Resources.IdentityNotFoundException, message.Id));
         }
 
-        if (identity.SignInMethods == message.SignInMethods)
-        {
-            return;
-        }
-
+        // always recorded, even when unchanged, so that saving the sign-in methods also brings a stale read model in line
         foreach (var @event in identity.SetSignInMethods(message.SignInMethods, _timeProvider.GetUtcNow()))
         {
             stream.Add(@event);

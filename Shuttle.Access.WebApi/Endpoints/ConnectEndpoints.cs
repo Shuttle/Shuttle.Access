@@ -73,6 +73,12 @@ public static class ConnectEndpoints
                 : SignIn(httpContext);
         }
 
+        // the identity chooses whether to continue with the current sign-in or to sign in with a different identity
+        if (request.HasPromptValue(PromptValues.SelectAccount))
+        {
+            return SelectAccount(httpContext);
+        }
+
         var application = await applicationManager.FindByClientIdAsync(request.ClientId!, cancellationToken) ?? throw new InvalidOperationException("The client could not be found.");
         var applicationId = await applicationManager.GetIdAsync(application, cancellationToken);
         var subject = identity.Id.ToString("D");
@@ -252,7 +258,8 @@ public static class ConnectEndpoints
 
     /// <summary>
     ///     The current request as a local URL (a `POST` is turned into a `GET`), without the fields of the sign-in pages
-    ///     and without `prompt=login`, which would otherwise send the user straight back to the sign-in page.
+    ///     and without `prompt=login` or `prompt=select_account`, which would otherwise send the user straight back to the
+    ///     sign-in page.
     /// </summary>
     private static string GetRequestUrl(HttpContext httpContext, string path)
     {
@@ -266,7 +273,7 @@ public static class ConnectEndpoints
         {
             if (key == Parameters.Prompt)
             {
-                var prompt = string.Join(' ', value.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(item => item != PromptValues.Login));
+                var prompt = string.Join(' ', value.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(item => item != PromptValues.Login && item != PromptValues.SelectAccount));
 
                 if (!string.IsNullOrEmpty(prompt))
                 {
@@ -313,6 +320,11 @@ public static class ConnectEndpoints
         {
             claimsIdentity.SetResources(AccessScopes.Resource);
         }
+    }
+
+    private static IResult SelectAccount(HttpContext httpContext)
+    {
+        return Results.Redirect($"{AuthorizationServerDefaults.SignInPath}?selectAccount=true&returnUrl={Uri.EscapeDataString(GetRequestUrl(httpContext, AuthorizePath))}");
     }
 
     private static IResult SignIn(HttpContext httpContext)

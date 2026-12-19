@@ -99,12 +99,22 @@ public class IdentitySignInMethodsFixture
     }
 
     [Test]
-    public void Should_not_set_the_sign_in_methods_to_none_or_to_the_same_value()
+    public void Should_not_set_the_sign_in_methods_to_none()
     {
         var identity = GetIdentity();
 
         Assert.That(() => identity.SetSignInMethods(IdentitySignInMethods.None, DateTimeOffset.UtcNow), Throws.TypeOf<DomainException>());
-        Assert.That(() => identity.SetSignInMethods(IdentitySignInMethods.All, DateTimeOffset.UtcNow), Throws.TypeOf<DomainException>());
+    }
+
+    [Test]
+    public void Should_record_unchanged_sign_in_methods()
+    {
+        var identity = GetIdentity();
+
+        var events = identity.SetSignInMethods(IdentitySignInMethods.All, DateTimeOffset.UtcNow).ToList();
+
+        Assert.That(events, Has.Count.EqualTo(1));
+        Assert.That(events[0], Is.TypeOf<SignInMethodsSet>().And.Property(nameof(SignInMethodsSet.SignInMethods)).EqualTo(IdentitySignInMethods.All));
     }
 
     [Test]

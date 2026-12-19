@@ -492,11 +492,7 @@ public class Identity
     {
         GuardSignInMethods(signInMethods);
 
-        if (signInMethods == SignInMethods)
-        {
-            throw new DomainException(string.Format(Resources.PropertyUnchangedException, nameof(SignInMethods), SignInMethods));
-        }
-
+        // an unchanged value is still recorded, so that the read model is brought in line with the identity
         var result = new List<object>();
 
         if (!signInMethods.Allows(IdentitySignInMethods.Password))
