@@ -14,7 +14,7 @@ public class RoleQuery(AccessDbContext accessDbContext) : IRoleQuery
 
     public async Task<IEnumerable<Query.Permission>> PermissionsAsync(Query.Role.Specification specification, CancellationToken cancellationToken = default)
     {
-        var model = await GetQueryable(specification)
+        var model = await GetSearchQueryable(specification)
             .FirstOrDefaultAsync(cancellationToken);
 
         return model == null
@@ -30,8 +30,7 @@ public class RoleQuery(AccessDbContext accessDbContext) : IRoleQuery
 
     public async Task<IEnumerable<Query.Role>> SearchAsync(Query.Role.Specification specification, CancellationToken cancellationToken = default)
     {
-        return (await GetQueryable(specification)
-                .OrderBy(e => e.Name)
+        return (await GetSearchQueryable(specification)
                 .ToListAsync(cancellationToken))
             .Select(e => new Query.Role
             {
@@ -98,6 +97,17 @@ public class RoleQuery(AccessDbContext accessDbContext) : IRoleQuery
         {
             queryable = queryable.Where(e => !specification.ExcludedIds.Contains(e.Id));
         }
+
+        return queryable;
+    }
+
+    private IQueryable<Models.Role> GetSearchQueryable(Query.Role.Specification specification)
+    {
+        // ordering by a unique key before `Take` keeps the split include queries consistent with the limited rows
+        var queryable = GetQueryable(specification)
+            .OrderBy(e => e.Name)
+            .ThenBy(e => e.Id)
+            .AsQueryable();
 
         if (specification.MaximumRows > 0)
         {

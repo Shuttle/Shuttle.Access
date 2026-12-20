@@ -14,8 +14,17 @@ public class TenantQuery(AccessDbContext accessDbContext) : ITenantQuery
 
     public async Task<IEnumerable<Query.Tenant>> SearchAsync(Query.Tenant.Specification specification, CancellationToken cancellationToken = default)
     {
-        return (await GetQueryable(specification)
+        var queryable = GetQueryable(specification)
             .OrderBy(e => e.Name)
+            .ThenBy(e => e.Id)
+            .AsQueryable();
+
+        if (specification.MaximumRows > 0)
+        {
+            queryable = queryable.Take(specification.MaximumRows);
+        }
+
+        return (await queryable
             .ToListAsync(cancellationToken))
             .Select(e => new Query.Tenant
             {
@@ -54,11 +63,6 @@ public class TenantQuery(AccessDbContext accessDbContext) : ITenantQuery
         if (specification.ShouldIncludeActiveOnly)
         {
             queryable = queryable.Where(e => e.Status == (int)TenantStatus.Active);
-        }
-
-        if (specification.MaximumRows > 0)
-        {
-            queryable = queryable.Take(specification.MaximumRows);
         }
 
         return queryable;
