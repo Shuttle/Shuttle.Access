@@ -2,7 +2,7 @@
 
 namespace Shuttle.Access.Application;
 
-public class RegisterIdentity(Guid id, string name, string description, string generatedPassword, byte[] passwordHash, string registeredBy, bool activated, Guid auditTenantId, string auditIdentityName)
+public class RegisterIdentity(Guid id, string name, string description, byte[] passwordHash, string registeredBy, bool activated, Guid auditTenantId, string auditIdentityName)
     : IAuditInformation
 {
     private readonly List<Guid> _roleIds = [];
@@ -16,11 +16,29 @@ public class RegisterIdentity(Guid id, string name, string description, string g
     public bool Activated { get; } = activated;
     public Guid AuditTenantId { get; } = Guard.AgainstEmpty(auditTenantId);
     public string AuditIdentityName { get; } = Guard.AgainstEmpty(auditIdentityName);
-    public string GeneratedPassword { get; } = generatedPassword;
     public IEnumerable<Guid> RoleIds => _roleIds.AsReadOnly();
     public IEnumerable<Guid> TenantIds => _tenantIds.AsReadOnly();
 
     public bool HasTenantIds => _tenantIds.Count > 0;
+
+    public IdentitySignInMethods SignInMethods { get; private set; } = Identity.DefaultSignInMethods;
+
+    /// <summary>
+    ///     The account at an upstream provider by which the identity signed in, linked to the identity on registration.
+    /// </summary>
+    public IdentityExternalLogin? ExternalLogin { get; private set; }
+
+    public RegisterIdentity WithSignInMethods(IdentitySignInMethods signInMethods)
+    {
+        SignInMethods = signInMethods;
+        return this;
+    }
+
+    public RegisterIdentity WithExternalLogin(IdentitySignInMethods method, string provider, string subject)
+    {
+        ExternalLogin = string.IsNullOrWhiteSpace(subject) ? null : new(method, provider, subject);
+        return this;
+    }
 
     public RegisterIdentity AddRoleId(Guid roleId)
     {

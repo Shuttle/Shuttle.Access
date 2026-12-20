@@ -5,15 +5,25 @@ namespace Shuttle.Access.Query;
 public class Identity
 {
     public List<string> AlternateNames { get; set; } = [];
+    public DateTimeOffset? AuthenticatorRegisteredAt { get; set; }
     public DateTimeOffset? DateActivated { get; set; }
     public DateTimeOffset DateRegistered { get; set; }
     public string Description { get; set; } = string.Empty;
-    public string? GeneratedPassword { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string RegisteredBy { get; set; } = string.Empty;
     public List<Tenant> Tenants { get; set; } = [];
     public List<Role> Roles { get; set; } = [];
+    public IdentitySignInMethods SignInMethods { get; set; } = Access.Identity.DefaultSignInMethods;
+    public List<ExternalLogin> ExternalLogins { get; set; } = [];
+
+    public class ExternalLogin
+    {
+        public DateTimeOffset LinkedAt { get; set; }
+        public IdentitySignInMethods Method { get; set; }
+        public string Provider { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+    }
 
     public class Specification : Specification<Specification>
     {
@@ -24,6 +34,8 @@ public class Identity
         public Guid? RoleId { get; private set; }
         public string RoleName { get; private set; } = string.Empty;
         public bool ShouldIncludeAlternateNames { get; private set; }
+        public bool ShouldIncludeExternalLogins { get; private set; }
+        public IdentitySignInMethods? SignInMethod { get; private set; }
         public bool ShouldIncludeRoles { get; private set; }
         public Guid? TenantId { get; private set; }
         public bool ShouldIncludePermissions { get; private set; }
@@ -32,6 +44,23 @@ public class Identity
         public Specification IncludeAlternateNames()
         {
             ShouldIncludeAlternateNames = true;
+
+            return this;
+        }
+
+        public Specification IncludeExternalLogins()
+        {
+            ShouldIncludeExternalLogins = true;
+
+            return this;
+        }
+
+        /// <summary>
+        ///     Only identities that allow every method in <paramref name="signInMethod" />.
+        /// </summary>
+        public Specification WithSignInMethod(IdentitySignInMethods signInMethod)
+        {
+            SignInMethod = signInMethod;
 
             return this;
         }

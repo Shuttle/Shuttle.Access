@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Options;
+﻿using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 
 namespace Shuttle.Access.AspNetCore;
@@ -16,6 +16,19 @@ public class AccessAuthorizationOptionsValidator : IValidateOptions<AccessAuthor
     public ValidateOptionsResult Validate(string? name, AccessAuthorizationOptions options)
     {
         Guard.AgainstNull(options);
+
+        if (options.TokenValidation == AccessTokenValidation.Local)
+        {
+            if (string.IsNullOrWhiteSpace(options.Audience))
+            {
+                return ValidateOptionsResult.Fail(string.Format(Resources.OptionMissingException, nameof(AccessAuthorizationOptions.Audience)));
+            }
+
+            if (options.SessionCacheDuration <= TimeSpan.Zero || options.RevokedSessionRetention <= TimeSpan.Zero)
+            {
+                return ValidateOptionsResult.Fail($"'{nameof(AccessAuthorizationOptions.SessionCacheDuration)}' and '{nameof(AccessAuthorizationOptions.RevokedSessionRetention)}' must be positive.");
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(options.BaseAddress))
         {

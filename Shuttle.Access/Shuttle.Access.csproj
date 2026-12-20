@@ -24,7 +24,7 @@
 
   <PropertyGroup>
     <Description>An abstraction for simple identity and access control.</Description>
-    <Version>12.2.3</Version>
+    <Version>13.0.0-rc.1</Version>
     <PackageTags>iam identity authorization authentication security permissions</PackageTags>
   </PropertyGroup>
 

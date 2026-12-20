@@ -1,4 +1,4 @@
-using Moq;
+﻿using Moq;
 using NUnit.Framework;
 using Shuttle.Access.Application;
 using Shuttle.Recall;
@@ -72,7 +72,7 @@ public class PromoteIdentityAlternateNameParticipantFixture
         var stream = await eventStore.GetAsync(id);
         var aggregate = stream.Get<Identity>();
 
-        stream.Add(aggregate.Register(name, "description", [], "registered-by", string.Empty, true));
+        stream.Add(aggregate.Register(name, "description", [], "registered-by", true));
 
         foreach (var alternateName in alternateNames)
         {

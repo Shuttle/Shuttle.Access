@@ -1,4 +1,5 @@
-﻿using Moq;
+﻿using Microsoft.Extensions.Options;
+using Moq;
 using NUnit.Framework;
 using Shuttle.Access.Application;
 using Shuttle.Access.Events.Identity.v1;
@@ -15,9 +16,8 @@ public class ChangePasswordParticipantFixture
         var changePassword = ChangePassword.UseToken(Guid.NewGuid(), "new-password", Guid.NewGuid(), "audit-identity-name");
         var eventStore = new FixtureEventStore();
         var sessionQuery = new Mock<ISessionQuery>();
-        var hashingService = new HashingService();
+        var hashingService = new HashingService(Options.Create(new AccessOptions()));
         var sessionTokenHash = Convert.ToHexString(hashingService.Sha256(changePassword.Token!.Value.ToString("D")));
-        var passwordHash = hashingService.Sha256(changePassword.NewPassword);
 
         var session = new Query.Session { Tokens = [new() {TokenHash = sessionTokenHash}] };
 
@@ -29,14 +29,15 @@ public class ChangePasswordParticipantFixture
         {
             Activated = true,
             DateRegistered = DateTimeOffset.Now,
-            Name = "user"
-        });
+            Name = "user",
+            SignInMethods = IdentitySignInMethods.All
+        }).Commit();
 
         await participant.HandleAsync(changePassword, CancellationToken.None);
 
         var @event = eventStore.FindEvent<PasswordSet>(session.IdentityId);
 
         Assert.That(@event, Is.Not.Null);
-        Assert.That(@event!.PasswordHash, Is.EqualTo(passwordHash));
+        Assert.That(hashingService.VerifyPassword(@event!.PasswordHash, changePassword.NewPassword), Is.EqualTo(PasswordVerificationResult.Success));
     }
 }

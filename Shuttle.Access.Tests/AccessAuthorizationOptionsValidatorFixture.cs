@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
@@ -66,6 +66,38 @@ public class AccessAuthorizationOptionsValidatorFixture
         public Task<SessionResolutionResult> ResolveAsync(HttpContext httpContext, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(SessionResolutionResult.None);
+        }
+    }
+
+    [Test]
+    public void Should_validate_the_local_token_validation_settings()
+    {
+        var validator = new AccessAuthorizationOptionsValidator();
+
+        Assert.That(validator.Validate(null, new() { BaseAddress = "https://access.example.com", TokenValidation = AccessTokenValidation.Local }).Succeeded, Is.True);
+        Assert.That(validator.Validate(null, new() { BaseAddress = "https://access.example.com", TokenValidation = AccessTokenValidation.Local, Audience = "" }).Failed, Is.True);
+        Assert.That(validator.Validate(null, new() { BaseAddress = "https://access.example.com", TokenValidation = AccessTokenValidation.Local, SessionCacheDuration = TimeSpan.Zero }).Failed, Is.True);
+    }
+
+    [Test]
+    public void Should_resolve_the_session_resolver_for_the_token_validation_mode()
+    {
+        foreach (var (mode, expected) in new[] { (AccessTokenValidation.Delegated, typeof(DelegatedSessionResolver)), (AccessTokenValidation.Local, typeof(LocalSessionResolver)) })
+        {
+            var services = new ServiceCollection();
+
+            services.AddLogging();
+            services.AddOptions<AccessOptions>();
+            services.AddAccessAuthorization(options =>
+            {
+                options.BaseAddress = "https://access.example.com";
+                options.TokenValidation = mode;
+            });
+
+            using var serviceProvider = services.BuildServiceProvider();
+            using var scope = serviceProvider.CreateScope();
+
+            Assert.That(scope.ServiceProvider.GetRequiredService<ISessionResolver>(), Is.TypeOf(expected));
         }
     }
 }

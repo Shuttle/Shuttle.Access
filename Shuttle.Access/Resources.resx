@@ -235,4 +235,120 @@
     <value>Could not find an identity with id '{0}'.</value>
     <comment>0 = identity id</comment>
   </data>
+  <data name="OptionMinimumValue" xml:space="preserve">
+    <value>Option '{0}' must be at least {1}.</value>
+    <comment>0 = option name, 1 = minimum value</comment>
+  </data>
+  <data name="ClientIdInvalidException" xml:space="preserve">
+    <value>Client id '{0}' is invalid: use 1 to 100 of the characters 'A-Z', 'a-z', '0-9', '.', '_', '~' and '-'.</value>
+  </data>
+  <data name="ClientRemovedException" xml:space="preserve">
+    <value>Client '{0}' has been removed.</value>
+  </data>
+  <data name="ClientConfigurationException" xml:space="preserve">
+    <value>The configuration of client '{0}' is invalid. {1}</value>
+  </data>
+  <data name="ClientDisplayNameRequired" xml:space="preserve">
+    <value>A display name of at most 200 characters is required.</value>
+  </data>
+  <data name="ClientRedirectUriInvalid" xml:space="preserve">
+    <value>Redirect URI '{0}' is invalid: it must be an absolute URI without a fragment or a wildcard.</value>
+  </data>
+  <data name="ClientWebRedirectUriSchemeNotAllowed" xml:space="preserve">
+    <value>Redirect URI '{0}' must use 'https' for a web client.</value>
+  </data>
+  <data name="ClientNativeRedirectUriSchemeNotAllowed" xml:space="preserve">
+    <value>Redirect URI '{0}' must use 'https', a private-use scheme or an 'http' loopback IP address for a native client.</value>
+  </data>
+  <data name="ClientGrantTypeNotSupported" xml:space="preserve">
+    <value>Grant type '{0}' is not supported: use 'authorization_code', 'client_credentials' or 'refresh_token'.</value>
+  </data>
+  <data name="ClientScopeInvalid" xml:space="preserve">
+    <value>Scope '{0}' is invalid.</value>
+  </data>
+  <data name="ClientPublicCredentialNotAllowed" xml:space="preserve">
+    <value>A public client cannot have a secret or a JSON Web Key Set.</value>
+  </data>
+  <data name="ClientPublicClientCredentialsNotAllowed" xml:space="preserve">
+    <value>A public client cannot use the 'client_credentials' grant type.</value>
+  </data>
+  <data name="ClientIdentityRequired" xml:space="preserve">
+    <value>The 'client_credentials' grant type requires an identity.</value>
+  </data>
+  <data name="ClientRefreshTokenRequiresAuthorizationCode" xml:space="preserve">
+    <value>The 'refresh_token' grant type requires the 'authorization_code' grant type.</value>
+  </data>
+  <data name="ClientJsonWebKeySetInvalid" xml:space="preserve">
+    <value>The JSON Web Key Set is invalid: it must be a JSON object with a 'keys' array of public keys only.</value>
+  </data>
+  <data name="ClientSecretExpiresAtInvalid" xml:space="preserve">
+    <value>The secret must expire later than when it is set.</value>
+  </data>
+  <data name="ClientStatusInvalid" xml:space="preserve">
+    <value>Client '{0}' cannot be given status '{1}'.</value>
+  </data>
+  <data name="SeedClientDuplicateException" xml:space="preserve">
+    <value>Each seed client must have a unique client id.</value>
+  </data>
+  <data name="ClientRedirectUriExistsException" xml:space="preserve">
+    <value>Client '{0}' already has redirect URI '{1}'.</value>
+  </data>
+  <data name="ClientRedirectUriNotFoundException" xml:space="preserve">
+    <value>Client '{0}' does not have redirect URI '{1}'.</value>
+  </data>
+  <data name="SessionEnded" xml:space="preserve">
+    <value>The session has ended.</value>
+  </data>
+  <data name="AuthenticatorAlreadyRegisteredException" xml:space="preserve">
+    <value>Identity '{0}' already has an authenticator; remove it before registering another.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="AuthenticatorNotRegisteredException" xml:space="preserve">
+    <value>Identity '{0}' has no authenticator.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="AuthenticatorCodeUsedException" xml:space="preserve">
+    <value>The authenticator code has already been used.</value>
+  </data>
+  <data name="RecoveryCodeUnknownException" xml:space="preserve">
+    <value>The recovery code is not valid.</value>
+  </data>
+  <data name="RecoveryCodeHashesException" xml:space="preserve">
+    <value>At least one recovery code hash is required.</value>
+  </data>
+  <data name="IdentityNotFoundException" xml:space="preserve">
+    <value>Could not find an identity with id '{0}'.</value>
+    <comment>{0} = identity id</comment>
+  </data>
+  <data name="ExternalLoginMethodException" xml:space="preserve">
+    <value>An external login is linked by 'OAuth' or 'OpenId' only, not by '{0}'.</value>
+    <comment>{0} = sign-in method</comment>
+  </data>
+  <data name="ExternalLoginAlreadyLinkedException" xml:space="preserve">
+    <value>The '{0}' login is already linked to identity '{1}'.</value>
+    <comment>{0} = provider, {1} = identity name</comment>
+  </data>
+  <data name="ExternalLoginProviderAlreadyLinkedException" xml:space="preserve">
+    <value>Identity '{0}' is already linked to another '{1}' account.</value>
+    <comment>{0} = identity name, {1} = provider</comment>
+  </data>
+  <data name="ExternalLoginNotFoundException" xml:space="preserve">
+    <value>The '{0}' login is not linked to identity '{1}'.</value>
+    <comment>{0} = provider, {1} = identity name</comment>
+  </data>
+  <data name="PasswordNotSetException" xml:space="preserve">
+    <value>Identity '{0}' has no password.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="PasswordSignInNotAllowedException" xml:space="preserve">
+    <value>Identity '{0}' may not sign in with a password.</value>
+    <comment>{0} = identity name</comment>
+  </data>
+  <data name="SignInMethodsInvalidException" xml:space="preserve">
+    <value>'{0}' is not a valid combination of sign-in methods; at least one of 'Password', 'OAuth' or 'OpenId' is required.</value>
+    <comment>{0} = sign-in methods</comment>
+  </data>
+  <data name="MultiFactorRequired" xml:space="preserve">
+    <value>The token does not show that multi-factor authentication was used, which its issuer requires.</value>
+  </data>
 </root>

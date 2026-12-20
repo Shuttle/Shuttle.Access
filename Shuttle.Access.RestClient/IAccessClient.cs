@@ -4,6 +4,7 @@ namespace Shuttle.Access.RestClient;
 
 public interface IAccessClient
 {
+    IClientsApi Clients { get; }
     IOAuthApi OAuth { get; }
     IIdentitiesApi Identities { get; }
     IPermissionsApi Permissions { get; }

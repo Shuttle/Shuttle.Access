@@ -1,5 +1,6 @@
 ﻿using Asp.Versioning;
 using Asp.Versioning.Builder;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
@@ -8,7 +9,6 @@ using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Contract;
 using Shuttle.Mediator;
 using Shuttle.OAuth;
-using RegisterIdentity = Shuttle.Access.Messages.v1.RegisterIdentity;
 using SessionRequest = Shuttle.Access.Application.SessionRequest;
 
 namespace Shuttle.Access.WebApi;
@@ -37,7 +37,7 @@ public static class OAuthEndpoints
         }
 
         var grant = await oauthGrantRepository.GetAsync(grantId, cancellationToken);
-        var data = await oauthService.GetDataAsync(grant, code, cancellationToken);
+        var data = await oauthService.GetDataAsync<JsonElement>(grant, code, cancellationToken);
         var oauthProviderOptions = Guard.AgainstNull(Guard.AgainstNull(oauthOptions).Value).GetProviderOptions(grant.ProviderName);
 
         if (string.IsNullOrWhiteSpace(oauthProviderOptions.Data.IdentityPropertyName))
@@ -86,7 +86,7 @@ public static class OAuthEndpoints
         return Results.Ok(result);
     }
 
-    private static async Task<IResult> GetSessionStateCode(IOptions<AccessOptions> accessOptions, IOptions<ApiOptions> apiOptions, IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IMediator mediator, MessageDispatcher messageDispatcher, string state, string code, CancellationToken cancellationToken)
+    private static async Task<IResult> GetSessionStateCode(IOptions<OAuthOptions> oauthOptions, IOAuthService oauthService, IOAuthGrantRepository oauthGrantRepository, IOAuthSignInService oauthSignInService, string state, string code, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(state) || !Guid.TryParse(state, out var grantId))
         {
@@ -94,7 +94,7 @@ public static class OAuthEndpoints
         }
 
         var grant = await oauthGrantRepository.GetAsync(grantId, cancellationToken);
-        var data = await oauthService.GetDataAsync(grant, code, cancellationToken);
+        var data = await oauthService.GetDataAsync<JsonElement>(grant, code, cancellationToken);
         var oauthProviderOptions = Guard.AgainstNull(Guard.AgainstNull(oauthOptions).Value).GetProviderOptions(grant.ProviderName);
 
         if (string.IsNullOrWhiteSpace(oauthProviderOptions.Data.IdentityPropertyName))
@@ -114,31 +114,12 @@ public static class OAuthEndpoints
             application = "Access";
         }
 
-        var sessionRequest = new SessionRequest(identityName).WithApplication(application).UseDirect();
+        var signIn = await oauthSignInService.SignInAsync(grant.ProviderName, identityName, data, application, cancellationToken);
 
-        await mediator.SendAsync(sessionRequest, cancellationToken);
-
-        var requestRegistration = sessionRequest.Result == SessionRequestResult.UnknownIdentity && apiOptions.Value.OAuthRegisterUnknownIdentities;
-
-        if (requestRegistration)
-        {
-            var identityId = Guid.NewGuid();
-
-            await messageDispatcher.DispatchAsync(
-                () => new RegisterIdentity
-                {
-                    Id = identityId,
-                    Name = identityName,
-                    RegisteredBy = grant.ProviderName,
-                    AuditTenantId = accessOptions.Value.SystemTenantId,
-                    AuditIdentityName = "system",
-                    Activated = true
-                },
-                () => new Application.RegisterIdentity(identityId, identityName, string.Empty, string.Empty, Array.Empty<byte>(), grant.ProviderName, true, accessOptions.Value.SystemTenantId, "system"),
-                cancellationToken);
-        }
-
-        return Results.Ok(sessionRequest.GetSessionResponse(requestRegistration));
+        // a forbidden sign-in is reported in the same way as any other refused session request
+        return Results.Ok(signIn.Forbidden
+            ? new SessionResponse { Result = SessionRequestResult.Forbidden.ToString() }
+            : signIn.SessionRequest!.GetSessionResponse(signIn.RegistrationRequested));
     }
 
     public static WebApplication MapOAuthEndpoints(this WebApplication app, ApiVersionSet versionSet)
@@ -151,16 +132,19 @@ public static class OAuthEndpoints
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/authenticate/{provider}/{application?}", GetAuthenticateProvider)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/session/{state}/{*code}", GetSessionStateCode)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);
 
         app.MapGet("/v{version:apiVersion}/oauth/identity/{state}/{*code}", GetIdentityStateCode)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("OAuth")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1);

@@ -27,9 +27,18 @@ public class RegisterIdentityParticipant(IEventStore eventStore, IIdKeyRepositor
             stream = (await eventStore.GetAsync(message.Id, cancellationToken)).MustBeEmpty();
             aggregate = stream.Get<Identity>();
 
-            var registered = aggregate.Register(message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.GeneratedPassword, message.Activated);
+            var registered = aggregate.Register(message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.Activated, message.SignInMethods);
 
             stream.Add(registered);
+
+            // linked only to an identity registered here: an existing identity with the name is linked (if at all) only
+            // by a sign-in through a provider that is trusted to link by name
+            if (message.ExternalLogin is { } externalLogin && !await idKeyRepository.ContainsAsync(externalLogin.Key(), cancellationToken))
+            {
+                stream.Add(aggregate.LinkExternalLogin(externalLogin.Method, externalLogin.Provider, externalLogin.Subject, DateTimeOffset.UtcNow));
+
+                await idKeyRepository.AddAsync(message.Id, externalLogin.Key(), cancellationToken);
+            }
         }
         else
         {

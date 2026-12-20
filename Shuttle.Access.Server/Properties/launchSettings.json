@@ -5,7 +5,8 @@
       "environmentVariables": {
         "JAEGER_AGENT_HOST": "localhost",
         "DOTNET_ENVIRONMENT": "Development",
-        "CONFIGURATION_FOLDER": "."
+        "CONFIGURATION_FOLDER": ".",
+        "Shuttle__Access__ClientRegistration__AllowHttpRedirectUris": "true"
       }
     }
   }

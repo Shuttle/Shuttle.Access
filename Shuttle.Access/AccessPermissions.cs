@@ -4,6 +4,13 @@ public static class AccessPermissions
 {
     public const string Administrator = "access://*";
 
+    public static class Clients
+    {
+        public const string Manage = "access://clients/manage";
+        public const string Register = "access://clients/register";
+        public const string View = "access://clients/view";
+    }
+
     public static class Identities
     {
         public const string Activate = "access://identities/activate";

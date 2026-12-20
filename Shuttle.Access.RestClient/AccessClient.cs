@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Refit;
 using Shuttle.Access.RestClient.v1;
@@ -15,6 +15,7 @@ public class AccessClient(HttpClient httpClient) : IAccessClient
         TypeInfoResolver = new DefaultJsonTypeInfoResolver()
     }));
 
+    public IClientsApi Clients { get; } = RestService.ForGenerated<IClientsApi>(httpClient, RefitSettings);
     public IOAuthApi OAuth { get; } = RestService.ForGenerated<IOAuthApi>(httpClient, RefitSettings);
     public IIdentitiesApi Identities { get; } = RestService.ForGenerated<IIdentitiesApi>(httpClient, RefitSettings);
     public IPermissionsApi Permissions { get; } = RestService.ForGenerated<IPermissionsApi>(httpClient, RefitSettings);

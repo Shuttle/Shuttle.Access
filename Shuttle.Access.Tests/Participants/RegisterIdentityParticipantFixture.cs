@@ -24,7 +24,7 @@ public class RegisterIdentityParticipantFixture
 
         var participant = new RegisterIdentityParticipant(eventStore, idKeyRepository.Object, new Mock<ITenantQuery>().Object);
 
-        var registerIdentity = new RegisterIdentity(Guid.NewGuid(), "name", "description", string.Empty, [], "registered-by", true, Guid.NewGuid(), "audit-identity-name");
+        var registerIdentity = new RegisterIdentity(Guid.NewGuid(), "name", "description", [], "registered-by", true, Guid.NewGuid(), "audit-identity-name");
 
         await participant.HandleAsync(registerIdentity, CancellationToken.None);
 
@@ -47,11 +47,11 @@ public class RegisterIdentityParticipantFixture
 
         var participant = new RegisterIdentityParticipant(eventStore, idKeyRepository.Object, new Mock<ITenantQuery>().Object);
 
-        await participant.HandleAsync(new RegisterIdentity(existingId, "name", "description", string.Empty, [], "registered-by", true, Guid.NewGuid(), "audit-identity-name"), CancellationToken.None);
+        await participant.HandleAsync(new RegisterIdentity(existingId, "name", "description", [], "registered-by", true, Guid.NewGuid(), "audit-identity-name"), CancellationToken.None);
 
         idKeyRepository.Setup(m => m.FindAsync(Identity.Key("name"), It.IsAny<CancellationToken>())).ReturnsAsync(existingId);
 
-        var registerIdentity = new RegisterIdentity(Guid.NewGuid(), "name", "description", string.Empty, [], "registered-by", true, Guid.NewGuid(), "audit-identity-name")
+        var registerIdentity = new RegisterIdentity(Guid.NewGuid(), "name", "description", [], "registered-by", true, Guid.NewGuid(), "audit-identity-name")
             .AddTenantIds([tenantId]);
 
         await participant.HandleAsync(registerIdentity, CancellationToken.None);

@@ -12,9 +12,19 @@ public class RegisterIdentityHandler(IBus bus, IMediator mediator) : IMessageHan
         ArgumentNullException.ThrowIfNull(bus);
         ArgumentNullException.ThrowIfNull(mediator);
 
-        var registerIdentity = new Application.RegisterIdentity(message.Id, message.Name, message.Description, message.GeneratedPassword, message.PasswordHash, message.RegisteredBy, message.Activated, message.AuditTenantId, message.AuditIdentityName)
+        var registerIdentity = new Application.RegisterIdentity(message.Id, message.Name, message.Description, message.PasswordHash, message.RegisteredBy, message.Activated, message.AuditTenantId, message.AuditIdentityName)
             .AddRoleIds(message.RoleIds)
             .AddTenantIds(message.TenantIds);
+
+        if (message.SignInMethods.HasValue)
+        {
+            registerIdentity.WithSignInMethods((IdentitySignInMethods)message.SignInMethods.Value);
+        }
+
+        if (message.ExternalLogin != null)
+        {
+            registerIdentity.WithExternalLogin((IdentitySignInMethods)message.ExternalLogin.Method, message.ExternalLogin.Provider, message.ExternalLogin.Subject);
+        }
 
         await mediator.SendAsync(registerIdentity, cancellationToken);
     }

@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Shuttle.Access.Application;
 using Shuttle.Access.EventProcessing.v1.EventHandlers;
@@ -63,7 +64,13 @@ internal class Program
                     .AddSingleton<IKeepAliveContext, KeepAliveContext>()
                     .AddOptions<ServerOptions>().Bind(configuration.GetSection(ServerOptions.SectionName))
                     .Services
-                    .AddAccess()
+                    .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
+                    .AddAccess(options =>
+                    {
+                        // previously unbound: the server ignored `Shuttle:Access` (system tenant, administrator
+                        // password, session settings) and always used the defaults
+                        configuration.GetSection(AccessOptions.SectionName).Bind(options);
+                    })
                     .UseSqlServer(options =>
                     {
                         options.ConnectionString = accessConnectionString;
@@ -105,6 +112,7 @@ internal class Program
                     {
                         configuration.GetSection(SqlServerEventProcessingOptions.SectionName).Bind(options);
                     })
+                    .AddProjection<ClientHandler>(ProjectionNames.Client)
                     .AddProjection<IdentityHandler>(ProjectionNames.Identity)
                     .AddProjection<PermissionHandler>(ProjectionNames.Permission)
                     .AddProjection<RoleHandler>(ProjectionNames.Role)
@@ -114,7 +122,6 @@ internal class Program
                     .AddParticipantsFrom(typeof(SessionRequest).Assembly)
                     .Services
                     .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
-                    .AddSingleton<IHashingService, HashingService>()
                     .AddSingleton<IHostedService, ServerHostedService>();
             })
             .Build()

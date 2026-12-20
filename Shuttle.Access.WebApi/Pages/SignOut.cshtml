@@ -1,0 +1,40 @@
+@page "/signout"
+@model SignOutModel
+@{
+    if (Model.SignedOut)
+    {
+        ViewData["Title"] = "Signed out";
+        ViewData["Icon"] = SignInIcons.CheckCircleOutline;
+        ViewData["Subtitle"] = "You have been signed out of Shuttle Access.";
+    }
+    else
+    {
+        ViewData["Title"] = "Sign out";
+        ViewData["Icon"] = SignInIcons.Logout;
+        ViewData["Subtitle"] = "Do you want to sign out of Shuttle Access?";
+    }
+}
+
+@if (Model.SignedOut)
+{
+    <a class="button secondary" href="@AuthorizationServerDefaults.SignInPath">Sign in</a>
+}
+else
+{
+    @if (Model.IdentityName != null)
+    {
+        <p class="muted center">Signed in as <strong>@Model.IdentityName</strong>.</p>
+    }
+
+    <form method="post" action="@ConnectEndpoints.EndSessionPath">
+        @Html.AntiForgeryToken()
+        @foreach (var parameter in Model.Parameters)
+        {
+            <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+        }
+        <button type="submit" name="@ConnectEndpoints.ConfirmField" value="true">
+            <partial name="_Icon" model="SignInIcons.Logout" />
+            Sign out
+        </button>
+    </form>
+}

@@ -1,16 +1,19 @@
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Shuttle.Contract;
 using Shuttle.Mediator;
 
 namespace Shuttle.Access.Application;
 
-public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IHashingService hashingService)
+public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationParticipant> logger, IOptions<AccessOptions> accessOptions, IMediator mediator, ITenantQuery tenantQuery, IRoleQuery roleQuery, IPermissionQuery permissionQuery, IIdentityQuery identityQuery, IClientQuery clientQuery, IHashingService hashingService)
     : IParticipant<ConfigureApplication>
 {
     private readonly List<string> _permissions =
     [
         AccessPermissions.Administrator,
+        AccessPermissions.Clients.Manage,
+        AccessPermissions.Clients.Register,
+        AccessPermissions.Clients.View,
         AccessPermissions.Identities.Activate,
         AccessPermissions.Identities.Manage,
         AccessPermissions.Identities.Register,
@@ -169,10 +172,74 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
             .WithTenantId(systemTenantId)
             .WithName(accessOptions.Value.SystemAdministratorIdentityName), cancellationToken)).FirstOrDefault();
 
-        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, string.Empty, hashingService.Sha256(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
+        // the system administrator is registered with a password, so password sign-in has to be allowed explicitly
+        var registerIdentityMessage = new RegisterIdentity(systemAdministrator?.Id ?? Guid.NewGuid(), accessOptions.Value.SystemAdministratorIdentityName, string.Empty, hashingService.HashPassword(accessOptions.Value.SystemAdministratorPassword), "system://access", true, systemTenantId, "system")
+            .WithSignInMethods(IdentitySignInMethods.All)
             .AddTenantId(systemTenantId)
             .AddRoleId(administratorRole.Id);
 
         await mediator.SendAsync(registerIdentityMessage, cancellationToken);
+
+        // an administrator registered before the sign-in methods existed has the default methods, which exclude `Password`,
+        // so that it would no longer be able to sign in: password sign-in is allowed once, unless the methods have been set
+        if (systemAdministrator != null)
+        {
+            var allowLegacyPasswordSignIn = new AllowLegacyPasswordSignIn(systemAdministrator.Id, systemTenantId, "system");
+
+            await mediator.SendAsync(allowLegacyPasswordSignIn, cancellationToken);
+
+            if (allowLegacyPasswordSignIn.Allowed)
+            {
+                logger.LogInformation("Password sign-in has been allowed for the existing system administrator '{SystemAdministratorIdentityName}'.", accessOptions.Value.SystemAdministratorIdentityName);
+            }
+        }
+
+        await SeedClientsAsync(systemTenantId, cancellationToken);
+    }
+
+    private async Task SeedClientsAsync(Guid systemTenantId, CancellationToken cancellationToken)
+    {
+        foreach (var seedClient in accessOptions.Value.ClientRegistration.SeedClients)
+        {
+            if (await clientQuery.ContainsAsync(new Query.Client.Specification().AddClientId(seedClient.ClientId), cancellationToken))
+            {
+                logger.LogDebug("Found seed client '{ClientId}'.", seedClient.ClientId);
+                continue;
+            }
+
+            Guid? identityId = null;
+
+            if (!string.IsNullOrWhiteSpace(seedClient.IdentityName))
+            {
+                identityId = (await identityQuery.SearchAsync(new Query.Identity.Specification().WithName(seedClient.IdentityName), cancellationToken)).FirstOrDefault()?.Id;
+
+                if (!identityId.HasValue)
+                {
+                    identityId = Guid.NewGuid();
+
+                    logger.LogDebug("Registering identity '{IdentityName}' for seed client '{ClientId}'.", seedClient.IdentityName, seedClient.ClientId);
+
+                    // no password: the identity cannot sign in, and is only used by the client's `client_credentials` grant
+                    await mediator.SendAsync(new RegisterIdentity(identityId.Value, seedClient.IdentityName, $"Identity of client '{seedClient.ClientId}'.", [], "system://access", true, systemTenantId, "system"), cancellationToken);
+                }
+            }
+
+            logger.LogDebug("Registering seed client '{ClientId}'.", seedClient.ClientId);
+
+            var configuration = new ClientConfiguration
+            {
+                DisplayName = string.IsNullOrWhiteSpace(seedClient.DisplayName) ? seedClient.ClientId : seedClient.DisplayName,
+                IdentityId = identityId,
+                GrantTypes = seedClient.GrantTypes,
+                Scopes = seedClient.Scopes
+            };
+
+            await mediator.SendAsync(new RegisterClient(Guid.NewGuid(), seedClient.ClientId, seedClient.ClientType, seedClient.ApplicationType, seedClient.ConsentType, configuration, systemTenantId, "system")
+            {
+                SecretHash = string.IsNullOrEmpty(seedClient.Secret) ? [] : hashingService.HashPassword(seedClient.Secret),
+                RedirectUris = seedClient.RedirectUris,
+                PostLogoutRedirectUris = seedClient.PostLogoutRedirectUris
+            }, cancellationToken);
+        }
     }
 }

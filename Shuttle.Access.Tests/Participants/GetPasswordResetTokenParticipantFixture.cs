@@ -23,7 +23,7 @@ public class GetPasswordResetTokenParticipantFixture
 
         var getPasswordResetToken = new GetPasswordResetToken(identity.Id);
 
-        (await eventStore.GetAsync(identity.Id)).Add(new Activated()).Commit();
+        (await eventStore.GetAsync(identity.Id)).Add(new Registered { Name = "user", SignInMethods = IdentitySignInMethods.All }).Add(new Activated()).Commit();
 
         await participant.HandleAsync(getPasswordResetToken, CancellationToken.None);
     }

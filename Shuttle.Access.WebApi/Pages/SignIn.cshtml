@@ -1,0 +1,134 @@
+@page "/signin"
+@model SignInModel
+@{
+    if (Model.SelectAccountAs != null)
+    {
+        ViewData["Title"] = "Choose an identity";
+        ViewData["Heading"] = "Sign in";
+        ViewData["Icon"] = SignInIcons.AccountCheckOutline;
+        ViewData["Subtitle"] = "Continue with the identity you are signed in with, or use a different one.";
+    }
+    else if (Model.SignedInAs != null)
+    {
+        ViewData["Title"] = "Signed in";
+        ViewData["Icon"] = SignInIcons.AccountCheckOutline;
+        ViewData["Subtitle"] = "You are signed in to Shuttle Access.";
+    }
+    else if (Model.CodeRequired)
+    {
+        ViewData["Title"] = "Verify";
+        ViewData["Heading"] = "Sign in";
+        ViewData["Icon"] = SignInIcons.ShieldKeyOutline;
+        ViewData["Subtitle"] = "Enter the 6-digit code from your authenticator app.";
+    }
+    else
+    {
+        ViewData["Title"] = "Sign in";
+        ViewData["Subtitle"] = "Welcome back. Sign in to continue to Shuttle Access.";
+    }
+}
+
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert" role="alert">
+        <partial name="_Icon" model="SignInIcons.CloseCircle" />
+        <span>@Model.ErrorMessage</span>
+    </div>
+}
+
+@if (Model.SelectAccountAs != null)
+{
+    <div class="buttons">
+        <a class="button" href="@Model.GetContinueUrl()">
+            <partial name="_Icon" model="SignInIcons.AccountCheckOutline" />
+            Continue as @Model.SelectAccountAs
+        </a>
+        <a class="button secondary" href="@Model.GetRestartUrl()">
+            <partial name="_Icon" model="SignInIcons.AccountOutline" />
+            Use a different identity
+        </a>
+    </div>
+}
+else if (Model.SignedInAs != null)
+{
+    <p class="muted center">Signed in as <strong>@Model.SignedInAs</strong>.</p>
+    <a class="button secondary" href="@AuthorizationServerDefaults.SignOutPath">
+        <partial name="_Icon" model="SignInIcons.Logout" />
+        Sign out
+    </a>
+}
+else if (Model.CodeRequired)
+{
+    <form method="post" asp-page-handler="@SignInModel.CodeHandler">
+        <input type="hidden" asp-for="ReturnUrl" />
+        <div class="fields">
+            <div class="field">
+                <partial name="_Icon" model="SignInIcons.AccountOutline" />
+                <input type="text" id="SignedInIdentityName" value="@Model.IdentityName" placeholder=" " autocomplete="username" readonly />
+                <label for="SignedInIdentityName">Identity name</label>
+            </div>
+            <div class="field">
+                <partial name="_Icon" model="SignInIcons.ShieldKeyOutline" />
+                <input type="text" asp-for="Code" placeholder=" " inputmode="numeric" autocomplete="one-time-code" aria-describedby="CodeHint" autofocus required />
+                <label asp-for="Code">Authenticator code</label>
+                <span class="hint" id="CodeHint">Enter the 6-digit code from your authenticator app, or a recovery code.</span>
+            </div>
+        </div>
+        <button type="submit">Sign in</button>
+    </form>
+
+    <details>
+        <summary>Lost your authenticator?</summary>
+        <p>Enter one of your recovery codes instead; each can be used once.  Without one, an administrator can remove your authenticator.</p>
+    </details>
+
+    <a class="button secondary" href="@Model.GetRestartUrl()">Use a different identity</a>
+}
+else
+{
+    @if (Model.AllowPasswordAuthentication)
+    {
+        <form method="post">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div class="fields">
+                <div class="field">
+                    <partial name="_Icon" model="SignInIcons.AccountOutline" />
+                    <input type="text" asp-for="IdentityName" placeholder=" " autocomplete="username" autofocus required />
+                    <label asp-for="IdentityName">Identity name</label>
+                </div>
+                <div class="field">
+                    <partial name="_Icon" model="SignInIcons.LockOutline" />
+                    <input type="password" asp-for="Password" placeholder=" " autocomplete="current-password" required />
+                    <label asp-for="Password">Password</label>
+                </div>
+            </div>
+            <button type="submit">Sign in</button>
+        </form>
+    }
+
+    @if (Model.Providers.Count > 0)
+    {
+        @if (Model.AllowPasswordAuthentication)
+        {
+            <div class="separator">or continue with</div>
+        }
+
+        <div class="buttons">
+            @foreach (var provider in Model.Providers)
+            {
+                <a class="button secondary provider" href="@Model.GetExternalUrl(provider)">
+                    @if (Model.GetSvg(provider) is { } svg)
+                    {
+                        <span class="provider-logo" aria-hidden="true">@Html.Raw(svg)</span>
+                    }
+                    @provider.DisplayName
+                </a>
+            }
+        </div>
+    }
+
+    @if (!Model.AllowPasswordAuthentication && Model.Providers.Count == 0)
+    {
+        <p class="muted center">No sign-in method has been configured.</p>
+    }
+}

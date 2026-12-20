@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -7,6 +7,10 @@
   <ItemGroup>
     <PackageReference Include="Shuttle.Hopper.AzureStorageQueues" Version="23.2.0" />
     <PackageReference Include="Shuttle.Hopper.RabbitMQ" Version="23.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shuttle.Access\Shuttle.Access.csproj" />
   </ItemGroup>
 
 </Project>

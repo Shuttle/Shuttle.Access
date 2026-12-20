@@ -23,7 +23,12 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
         IEventHandler<NameSet>,
         IEventHandler<DescriptionSet>,
         IEventHandler<AlternateNameAdded>,
-        IEventHandler<AlternateNameRemoved>
+        IEventHandler<AlternateNameRemoved>,
+        IEventHandler<AuthenticatorRegistered>,
+        IEventHandler<AuthenticatorRemoved>,
+        IEventHandler<SignInMethodsSet>,
+        IEventHandler<ExternalLoginLinked>,
+        IEventHandler<ExternalLoginUnlinked>
 {
     private readonly AccessDbContext _accessDbContext = Guard.AgainstNull(accessDbContext);
     private readonly IBus _bus = Guard.AgainstNull(bus);
@@ -98,6 +103,111 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
         }, cancellationToken: cancellationToken);
     }
 
+    public async Task HandleAsync(IEventHandlerContext<AuthenticatorRegistered> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var model = (await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
+            .GuardAgainstRecordNotFound(context.PrimitiveEvent.Id);
+
+        // the secret and the recovery code hashes stay in the event stream; the read model only shows that MFA is on
+        model.AuthenticatorRegisteredAt = context.Event.RegisteredAt;
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        _logger.LogDebug("[AuthenticatorRegistered] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<AuthenticatorRemoved> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var model = (await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
+            .GuardAgainstRecordNotFound(context.PrimitiveEvent.Id);
+
+        model.AuthenticatorRegisteredAt = null;
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        _logger.LogDebug("[AuthenticatorRemoved] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<ExternalLoginLinked> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var method = (int)context.Event.Method;
+
+        if (await _accessDbContext.IdentityExternalLogins.AnyAsync(item => item.Method == method && item.Provider == context.Event.Provider && item.Subject == context.Event.Subject, cancellationToken))
+        {
+            return;
+        }
+
+        _accessDbContext.IdentityExternalLogins.Add(new()
+        {
+            Id = Guid.NewGuid(),
+            IdentityId = context.PrimitiveEvent.Id,
+            Method = method,
+            Provider = context.Event.Provider,
+            Subject = context.Event.Subject,
+            LinkedAt = context.Event.LinkedAt
+        });
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        _logger.LogDebug("[ExternalLoginLinked] : id = '{PrimitiveEventId}' / method = '{Method}' / provider = '{Provider}'", context.PrimitiveEvent.Id, context.Event.Method, context.Event.Provider);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<ExternalLoginUnlinked> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var method = (int)context.Event.Method;
+
+        var model = await _accessDbContext.IdentityExternalLogins.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.Method == method && item.Provider == context.Event.Provider && item.Subject == context.Event.Subject, cancellationToken);
+
+        if (model != null)
+        {
+            _accessDbContext.IdentityExternalLogins.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        // a session may have been established through the login
+        await _sessionQuery.RemoveAsync(new Query.Session.Specification().WithIdentityId(context.PrimitiveEvent.Id), cancellationToken);
+
+        _logger.LogDebug("[ExternalLoginUnlinked] : id = '{PrimitiveEventId}' / method = '{Method}' / provider = '{Provider}'", context.PrimitiveEvent.Id, context.Event.Method, context.Event.Provider);
+    }
+
+    public async Task HandleAsync(IEventHandlerContext<SignInMethodsSet> context, CancellationToken cancellationToken = default)
+    {
+        Guard.AgainstNull(context);
+
+        var model = (await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
+            .GuardAgainstRecordNotFound(context.PrimitiveEvent.Id);
+
+        var previous = (IdentitySignInMethods)model.SignInMethods;
+
+        model.SignInMethods = (int)context.Event.SignInMethods;
+
+        await _accessDbContext.SaveChangesAsync(cancellationToken);
+
+        // a session may have been established through a method that is no longer allowed
+        if ((previous & ~context.Event.SignInMethods) != IdentitySignInMethods.None)
+        {
+            await _sessionQuery.RemoveAsync(new Query.Session.Specification().WithIdentityId(context.PrimitiveEvent.Id), cancellationToken);
+        }
+
+        _logger.LogDebug("[SignInMethodsSet] : id = '{PrimitiveEventId}' / sign-in methods = '{SignInMethods}'", context.PrimitiveEvent.Id, context.Event.SignInMethods);
+
+        await _bus.PublishAsync(new IdentitySignInMethodsSet
+        {
+            Id = model.Id,
+            Name = model.Name,
+            SignInMethods = (int)context.Event.SignInMethods
+        }, cancellationToken: cancellationToken);
+    }
+
     public async Task HandleAsync(IEventHandlerContext<DescriptionSet> context, CancellationToken cancellationToken = default)
     {
         Guard.AgainstNull(context);
@@ -149,7 +259,7 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             Description = context.Event.Description,
             DateRegistered = context.Event.DateRegistered,
             RegisteredBy = context.Event.RegisteredBy,
-            GeneratedPassword = context.Event.GeneratedPassword
+            SignInMethods = (int)(context.Event.SignInMethods ?? Identity.DefaultSignInMethods)
         });
 
         await _accessDbContext.SaveChangesAsync(cancellationToken);
@@ -161,7 +271,6 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             Id = context.PrimitiveEvent.Id,
             Name = context.Event.Name,
             RegisteredBy = context.Event.RegisteredBy,
-            GeneratedPassword = context.Event.GeneratedPassword,
             Activated = context.Event.Activated
         }, cancellationToken);
     }

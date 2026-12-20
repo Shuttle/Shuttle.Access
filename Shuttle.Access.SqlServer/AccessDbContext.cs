@@ -1,11 +1,26 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.EntityFrameworkCore.Models;
 
 namespace Shuttle.Access.SqlServer;
 
-public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbContext(options)
+public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    public DbSet<OpenIddictEntityFrameworkCoreApplication<Guid>> ClientApplications { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreAuthorization<Guid>> ClientAuthorizations { get; set; } = null!;
+    public DbSet<Models.Client> Clients { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreScope<Guid>> ClientScopes { get; set; } = null!;
+    public DbSet<OpenIddictEntityFrameworkCoreToken<Guid>> ClientTokens { get; set; } = null!;
+    /// <summary>
+    ///     The ASP.NET Core Data Protection key ring of the authorization server (sign-in cookie, antiforgery tokens),
+    ///     shared by every instance of the web API.
+    /// </summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+
     public DbSet<Models.Identity> Identities { get; set; } = null!;
+    public DbSet<Models.OAuthGrant> OAuthGrants { get; set; } = null!;
     public DbSet<Models.IdentityAlternateName> IdentityAlternateNames { get; set; } = null!;
+    public DbSet<Models.IdentityExternalLogin> IdentityExternalLogins { get; set; } = null!;
     public DbSet<Models.IdentityTenant> IdentityTenants { get; set; } = null!;
     public DbSet<Models.IdentityRole> IdentityRoles { get; set; } = null!;
     public DbSet<Models.Permission> Permissions { get; set; } = null!;
@@ -18,9 +33,27 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // the authorization server's (OpenIddict) entities, in the `access` schema
+        modelBuilder.UseOpenIddict<Guid>();
+
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreApplication<Guid>>().ToTable("ClientApplication", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreAuthorization<Guid>>().ToTable("ClientAuthorization", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreScope<Guid>>().ToTable("ClientScope", "access");
+        modelBuilder.Entity<OpenIddictEntityFrameworkCoreToken<Guid>>().ToTable("ClientToken", "access");
+
+        modelBuilder.Entity<DataProtectionKey>().ToTable("DataProtectionKey", "access");
+
         modelBuilder.Entity<Models.Identity>()
             .HasMany(p => p.IdentityAlternateNames)
             .WithOne(f => f.Identity);
+
+        modelBuilder.Entity<Models.Identity>()
+            .HasMany(p => p.IdentityExternalLogins)
+            .WithOne(f => f.Identity);
+
+        modelBuilder.Entity<Models.Identity>()
+            .Property(p => p.SignInMethods)
+            .HasDefaultValue((int)Identity.DefaultSignInMethods);
 
         modelBuilder.Entity<Models.Identity>()
             .HasMany(p => p.IdentityRoles)

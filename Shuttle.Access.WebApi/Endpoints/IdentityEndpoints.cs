@@ -35,7 +35,7 @@ public static class IdentityEndpoints
             return Results.Unauthorized();
         }
 
-        var specification = new Query.Identity.Specification().IncludeAlternateNames().IncludeTenants().IncludeRoles().IncludePermissions().AddId(id);
+        var specification = new Query.Identity.Specification().IncludeAlternateNames().IncludeExternalLogins().IncludeTenants().IncludeRoles().IncludePermissions().AddId(id);
 
         var identity = (await identityQuery.SearchAsync(specification)).SingleOrDefault();
 
@@ -63,8 +63,16 @@ public static class IdentityEndpoints
             Description = identity.Description,
             DateRegistered = identity.DateRegistered,
             DateActivated = identity.DateActivated,
+            AuthenticatorRegisteredAt = identity.AuthenticatorRegisteredAt,
             RegisteredBy = identity.RegisteredBy,
-            GeneratedPassword = identity.GeneratedPassword ?? string.Empty,
+            SignInMethods = (int)identity.SignInMethods,
+            ExternalLogins = identity.ExternalLogins.Select(item => new Contracts.v1.Identity.ExternalLogin
+            {
+                Method = (int)item.Method,
+                Provider = item.Provider,
+                Subject = item.Subject,
+                LinkedAt = item.LinkedAt
+            }).ToList(),
             Roles = identity.Roles.Select(item => new Contracts.v1.Identity.Role
             {
                 Id = item.Id,
@@ -103,6 +111,18 @@ public static class IdentityEndpoints
             .RequireSystemPermission(AccessPermissions.Identities.Register);
 
         app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/alternate-names/promotion", PatchAlternateNamePromotion)
+            .WithTags("Identities")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1)
+            .RequireSystemPermission(AccessPermissions.Identities.Register);
+
+        app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/sign-in-methods", PatchSignInMethods)
+            .WithTags("Identities")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1)
+            .RequireSystemPermission(AccessPermissions.Identities.Register);
+
+        app.MapDelete("/v{version:apiVersion}/identities/{id:Guid}/external-logins", DeleteExternalLogin)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
@@ -157,12 +177,14 @@ public static class IdentityEndpoints
             .RequireSystemPermission(AccessPermissions.Identities.Register);
 
         app.MapPatch("/v{version:apiVersion}/identities/password", PatchPassword)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
             .RequireSession();
 
         app.MapPatch("/v{version:apiVersion}/identities/password/reset", PatchPasswordReset)
+            .RequireRateLimiting(RateLimiting.SignInPolicyName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
@@ -243,6 +265,51 @@ public static class IdentityEndpoints
                 Description = message.Description
             }),
             () => new Application.SetIdentityDescription(id, message.Description, sessionContext.TenantId, sessionContext.Session.IdentityName));
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> PatchSignInMethods(Guid id, [FromBody] SetSignInMethods message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        var signInMethods = (IdentitySignInMethods)Guard.AgainstNull(message).SignInMethods;
+
+        if (!signInMethods.IsValid())
+        {
+            return Results.BadRequest(string.Format(Access.Resources.SignInMethodsInvalidException, message.SignInMethods));
+        }
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new Messages.v1.SetIdentitySignInMethods
+            {
+                Id = id,
+                SignInMethods = message.SignInMethods
+            }),
+            () => new Application.SetIdentitySignInMethods(id, signInMethods, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            cancellationToken);
+
+        return Results.Accepted();
+    }
+
+    /// <remarks>
+    ///     The login is given in the query (`method`, `provider`, `subject`), since a provider may be the URI of an issuer.
+    /// </remarks>
+    private static async Task<IResult> DeleteExternalLogin(Guid id, [FromQuery] int method, [FromQuery] string provider, [FromQuery] string subject, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        if (!((IdentitySignInMethods)method).IsExternal() || string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(subject))
+        {
+            return Results.BadRequest();
+        }
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new Messages.v1.RemoveIdentityExternalLogin
+            {
+                Id = id,
+                Method = method,
+                Provider = provider,
+                Subject = subject
+            }),
+            () => new Application.RemoveIdentityExternalLogin(id, (IdentitySignInMethods)method, provider, subject, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            cancellationToken);
 
         return Results.Accepted();
     }
@@ -421,9 +488,21 @@ public static class IdentityEndpoints
             }
         }
 
+        var signInMethods = message.SignInMethods.HasValue ? (IdentitySignInMethods)message.SignInMethods.Value : Identity.DefaultSignInMethods;
+
+        if (!signInMethods.IsValid())
+        {
+            return Results.BadRequest(string.Format(Access.Resources.SignInMethodsInvalidException, message.SignInMethods));
+        }
+
+        if (!string.IsNullOrWhiteSpace(message.Password) && !signInMethods.Allows(IdentitySignInMethods.Password))
+        {
+            return Results.BadRequest(string.Format(Access.Resources.PasswordSignInNotAllowedException, message.Name));
+        }
+
         // the caller may supply the id, so that it may use the same id for its own records of the identity
         var identityId = message.Id is { } id && id != Guid.Empty ? id : Guid.NewGuid();
-        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : hashingService.Sha256(message.Password);
+        var passwordHash = string.IsNullOrWhiteSpace(message.Password) ? [] : hashingService.HashPassword(message.Password);
 
         await messageDispatcher.DispatchAsync(
             () => new Messages.v1.RegisterIdentity
@@ -437,11 +516,13 @@ public static class IdentityEndpoints
                 Activated = true,
                 RoleIds = roleIds,
                 TenantIds = tenantIds,
-                PasswordHash = passwordHash
+                PasswordHash = passwordHash,
+                SignInMethods = (int)signInMethods
             },
-            () => new Application.RegisterIdentity(identityId, message.Name, message.Description, string.Empty, passwordHash, sessionContext.Session.IdentityName, true, sessionContext.TenantId, sessionContext.Session.IdentityName)
+            () => new Application.RegisterIdentity(identityId, message.Name, message.Description, passwordHash, sessionContext.Session.IdentityName, true, sessionContext.TenantId, sessionContext.Session.IdentityName)
                 .AddRoleIds(roleIds)
-                .AddTenantIds(tenantIds),
+                .AddTenantIds(tenantIds)
+                .WithSignInMethods(signInMethods),
             cancellationToken);
 
         return Results.Accepted();
@@ -476,6 +557,16 @@ public static class IdentityEndpoints
         if (specification.ShouldIncludeAlternateNames)
         {
             search.IncludeAlternateNames();
+        }
+
+        if (specification.ShouldIncludeExternalLogins)
+        {
+            search.IncludeExternalLogins();
+        }
+
+        if (specification.SignInMethod.HasValue)
+        {
+            search.WithSignInMethod((IdentitySignInMethods)specification.SignInMethod.Value);
         }
 
         if (specification.ShouldIncludePermissions)

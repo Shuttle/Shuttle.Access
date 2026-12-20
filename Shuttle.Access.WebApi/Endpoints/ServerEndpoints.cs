@@ -13,7 +13,7 @@ public static class ServerEndpoints
     {
         var apiVersion1 = new ApiVersion(1, 0);
 
-        app.MapGet("/v{version:apiVersion}/server/configuration", (IOptions<AccessOptions> accessOptions, IOptions<ApiOptions> apiOptions) =>
+        app.MapGet("/v{version:apiVersion}/server/configuration", (IOptions<AccessOptions> accessOptions, IOptions<ApiOptions> apiOptions, IOptions<AuthorizationServerOptions> authorizationServerOptions) =>
             {
                 var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
 
@@ -21,7 +21,8 @@ public static class ServerEndpoints
                 {
                     Version = $"{version.Major}.{version.Minor}.{version.Build}",
                     AllowPasswordAuthentication = apiOptions.Value.AllowPasswordAuthentication,
-                    SystemTenantId = accessOptions.Value.SystemTenantId
+                    SystemTenantId = accessOptions.Value.SystemTenantId,
+                    AuthorizationServerIssuer = authorizationServerOptions.Value.Enabled ? authorizationServerOptions.Value.Issuer : null
                 };
             })
             .WithTags("Server")

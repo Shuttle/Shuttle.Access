@@ -41,7 +41,7 @@ public class ChangePasswordParticipant(IHashingService hashingService, ISessionQ
         }
 
         stream.Apply(user);
-        stream.Add(user.SetPassword(_hashingService.Sha256(message.NewPassword)));
+        stream.Add(user.SetPassword(_hashingService.HashPassword(message.NewPassword)));
 
         await _eventStore.SaveAsync(stream, builder => builder.Audit(message), cancellationToken).ConfigureAwait(false);
     }

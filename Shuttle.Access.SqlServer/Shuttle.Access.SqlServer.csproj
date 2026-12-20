@@ -10,6 +10,9 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <!-- pins the transitive version (via Microsoft.IdentityModel.Tokens) above 10.0.2, which has GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
@@ -18,6 +21,8 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageReference Include="Shuttle.OAuth" Version="22.1.0" />
     <PackageReference Include="Shuttle.Recall" Version="24.1.0" />
     <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="24.1.0" />
     <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="24.1.0" />

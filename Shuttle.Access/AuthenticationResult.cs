@@ -1,10 +1,41 @@
 namespace Shuttle.Access;
 
-public class AuthenticationResult(bool authenticated, string? failureReason = null)
+public enum AuthenticationStatus
 {
-    public static AuthenticationResult Success = new(true);
-    public static AuthenticationResult Failure = new(false);
+    Failed = 0,
+    Authenticated = 1,
 
-    public bool Authenticated { get; } = authenticated;
+    /// <summary>
+    ///     The password is correct, but the identity's authenticator code (or a recovery code) is still required.
+    /// </summary>
+    SecondFactorRequired = 2
+}
+
+public class AuthenticationResult(AuthenticationStatus status, string? failureReason = null)
+{
+    public static readonly AuthenticationResult Failure = new(AuthenticationStatus.Failed);
+    public static readonly AuthenticationResult SecondFactorRequired = new(AuthenticationStatus.SecondFactorRequired);
+    public static readonly AuthenticationResult Success = new(AuthenticationStatus.Authenticated);
+
+    /// <summary>
+    ///     Signed in with a password and an authenticator code.
+    /// </summary>
+    public static readonly AuthenticationResult SuccessWithAuthenticator = new(AuthenticationStatus.Authenticated) { SecondFactor = SecondFactorType.Authenticator };
+
+    /// <summary>
+    ///     Signed in with a password and a recovery code.
+    /// </summary>
+    public static readonly AuthenticationResult SuccessWithRecoveryCode = new(AuthenticationStatus.Authenticated) { SecondFactor = SecondFactorType.RecoveryCode };
+
+    public bool Authenticated => Status == AuthenticationStatus.Authenticated;
     public string? FailureReason { get; } = failureReason;
+    public SecondFactorType SecondFactor { get; private init; } = SecondFactorType.None;
+    public AuthenticationStatus Status { get; } = status;
+}
+
+public enum SecondFactorType
+{
+    None = 0,
+    Authenticator = 1,
+    RecoveryCode = 2
 }

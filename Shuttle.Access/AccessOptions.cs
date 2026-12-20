@@ -10,10 +10,51 @@ public class AccessOptions
     public string SystemAdministratorIdentityName { get; set; } = "shuttle-admin";
     public string SystemAdministratorPassword { get; set; } = "shuttle-admin";
 
+    public ClientRegistrationOptions ClientRegistration { get; set; } = new();
+
     public TimeSpan SessionDuration { get; set; } = TimeSpan.FromHours(8);
     public TimeSpan SessionRenewalTolerance { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    ///     PBKDF2-HMAC-SHA512 iteration count used for new password hashes.  Hashes produced with fewer iterations (or
+    ///     legacy unsalted SHA-256 hashes) are replaced on the next successful sign-in.
+    /// </summary>
+    public int PasswordHashIterations { get; set; } = 210_000;
+
+    /// <summary>
+    ///     Number of consecutive failed password sign-ins after which the identity name is locked out.
+    /// </summary>
+    public int SignInMaxFailedAttempts { get; set; } = 5;
+
+    /// <summary>
+    ///     How long an identity name stays locked out once <see cref="SignInMaxFailedAttempts" /> is reached.
+    /// </summary>
+    public TimeSpan SignInLockoutDuration { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    ///     Multi-factor authentication with an authenticator app (TOTP) for the password sign-in.
+    /// </summary>
+    public MfaOptions Mfa { get; set; } = new();
 
     public AsyncEvent<AuthenticationEventArgs> Authenticated { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationUnknownIdentity { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationFailed { get; set; } = new();
+}
+
+public class MfaOptions
+{
+    /// <summary>
+    ///     The issuer shown in the authenticator app, e.g. "Shuttle Access (Production)".
+    /// </summary>
+    public string Issuer { get; set; } = "Shuttle Access";
+
+    /// <summary>
+    ///     The number of single-use recovery codes issued when an authenticator is registered.
+    /// </summary>
+    public int RecoveryCodeCount { get; set; } = 10;
+
+    /// <summary>
+    ///     The number of 30-second time steps before and after the current one whose codes are accepted, for clock drift.
+    /// </summary>
+    public int TimeStepTolerance { get; set; } = 1;
 }

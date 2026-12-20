@@ -26,7 +26,7 @@ public class RegisterSessionParticipantFixture
         var message = new SessionRequest(IdentityName).UsePassword("some_password");
         var authenticationService = new Mock<IAuthenticationService>();
 
-        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<CancellationToken>())).ReturnsAsync(new AuthenticationResult(true, IdentityName));
+        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(AuthenticationResult.Success);
 
         var identityQuery = MockIdentitySearchAsync();
         var sessionQuery = MockSessionSearchAsync(out _);
@@ -56,13 +56,14 @@ public class RegisterSessionParticipantFixture
         Assert.That(message.HasSession, Is.True);
     }
 
-    private Mock<IIdentityQuery> MockIdentitySearchAsync()
+    private Mock<IIdentityQuery> MockIdentitySearchAsync(bool activated = true)
     {
         var result = new Mock<IIdentityQuery>();
 
         result.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).Returns(Task.FromResult(new[] { new Query.Identity
         {
             Id = Guid.NewGuid(),
+            DateActivated = activated ? DateTimeOffset.UtcNow : null,
             Tenants = [new()
             {
                 Id = _tenantId,
@@ -125,6 +126,49 @@ public class RegisterSessionParticipantFixture
         Assert.That(message.HasSession, Is.True);
 
         sessionQuery.Verify(m => m.SaveAsync(It.IsAny<Query.Session>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Test]
+    public void Should_not_register_a_session_for_an_identity_that_has_not_been_activated([Values(SessionRequestType.Password, SessionRequestType.Token, SessionRequestType.Direct)] SessionRequestType requestType)
+    {
+        var token = Guid.NewGuid();
+        var message = new SessionRequest(IdentityName);
+
+        switch (requestType)
+        {
+            case SessionRequestType.Password:
+            {
+                message.UsePassword("some_password");
+                break;
+            }
+            case SessionRequestType.Token:
+            {
+                message.UseSessionToken(token);
+                break;
+            }
+            default:
+            {
+                message.UseDirect();
+                break;
+            }
+        }
+
+        var authenticationService = new Mock<IAuthenticationService>();
+
+        authenticationService.Setup(m => m.AuthenticateAsync(IdentityName, "some_password", It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(AuthenticationResult.Success);
+
+        var identityQuery = MockIdentitySearchAsync(false);
+        var sessionQuery = MockSessionSearchAsync(out var session);
+
+        session.Tokens = [new() { TokenHash = Convert.ToHexString(new HashingService().Sha256($"{token:D}")), ExpiryDate = DateTimeOffset.UtcNow.AddMinutes(5) }];
+
+        var participant = new SessionRequestParticipant(Options.Create(new AccessOptions()), authenticationService.Object, new HashingService(), sessionQuery.Object, identityQuery.Object);
+
+        Assert.ThatAsync(async () => await participant.HandleAsync(message, CancellationToken.None), Throws.Nothing);
+        Assert.That(message.Result, Is.EqualTo(SessionRequestResult.Forbidden));
+        Assert.That(message.HasSession, Is.False);
+
+        sessionQuery.Verify(m => m.SaveAsync(It.IsAny<Query.Session>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]

@@ -1,4 +1,4 @@
-using Shuttle.Access.Messages.v1;
+﻿using Shuttle.Access.Messages.v1;
 using Shuttle.Contract;
 using Shuttle.Hopper;
 
@@ -13,16 +13,20 @@ namespace Shuttle.Access.AspNetCore;
 ///     automatically, since not every application that configures Hopper also uses
 ///     <see cref="DelegatedSessionResolver" />.
 /// </remarks>
-public class SessionCacheInvalidationHandler(IDelegatedSessionCache delegatedSessionCache) :
+public class SessionCacheInvalidationHandler(IDelegatedSessionCache delegatedSessionCache, IRevokedSessionStore revokedSessionStore) :
     IMessageHandler<SessionDeleted>,
     IMessageHandler<SessionRefreshed>,
     IMessageHandler<AllSessionsDeleted>
 {
     private readonly IDelegatedSessionCache _delegatedSessionCache = Guard.AgainstNull(delegatedSessionCache);
+    private readonly IRevokedSessionStore _revokedSessionStore = Guard.AgainstNull(revokedSessionStore);
 
     public Task HandleAsync(SessionDeleted message, CancellationToken cancellationToken = default)
     {
         _delegatedSessionCache.Flush(Guard.AgainstNull(message).IdentityId);
+
+        // a locally validated access token of the session stays valid until it expires, so it is refused explicitly
+        _revokedSessionStore.Revoke(message.Id);
 
         return Task.CompletedTask;
     }
@@ -39,6 +43,7 @@ public class SessionCacheInvalidationHandler(IDelegatedSessionCache delegatedSes
         Guard.AgainstNull(message);
 
         _delegatedSessionCache.Flush();
+        _revokedSessionStore.RevokeAll();
 
         return Task.CompletedTask;
     }

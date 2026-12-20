@@ -1,5 +1,8 @@
-using System.Data.Common;
+﻿using System.Data.Common;
+using System.Net;
+using System.Threading.RateLimiting;
 using Asp.Versioning;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
@@ -85,28 +88,89 @@ public class Program
                 });
             });
 
+        var apiOptions = configuration.GetSection(ApiOptions.SectionName).Get<ApiOptions>() ?? new ApiOptions();
+        var useForwardedHeaders = apiOptions.ForwardedHeaders.KnownProxies.Count > 0 || apiOptions.ForwardedHeaders.KnownNetworks.Count > 0;
+
+        if (useForwardedHeaders)
+        {
+            webApplicationBuilder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+                // only the configured proxies are trusted, never any caller
+                options.KnownProxies.Clear();
+                options.KnownIPNetworks.Clear();
+
+                foreach (var proxy in apiOptions.ForwardedHeaders.KnownProxies)
+                {
+                    options.KnownProxies.Add(IPAddress.Parse(proxy));
+                }
+
+                foreach (var network in apiOptions.ForwardedHeaders.KnownNetworks)
+                {
+                    options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+                }
+            });
+        }
+
         services
             .AddCors(options =>
             {
                 options.AddDefaultPolicy(builder =>
                 {
+                    if (apiOptions.AllowedCorsOrigins.Contains("*"))
+                    {
+                        builder.AllowAnyOrigin();
+                    }
+                    else if (apiOptions.AllowedCorsOrigins.Count > 0)
+                    {
+                        builder.WithOrigins(apiOptions.AllowedCorsOrigins.ToArray());
+                    }
+                    else if (webApplicationBuilder.Environment.IsDevelopment())
+                    {
+                        builder.AllowAnyOrigin();
+                    }
+                    else
+                    {
+                        Log.Warning("No '{Section}:{Property}' have been configured: cross-origin (browser) requests are refused.", ApiOptions.SectionName, nameof(ApiOptions.AllowedCorsOrigins));
+                    }
+
                     builder
-                        .AllowAnyOrigin()
                         .AllowAnyMethod()
                         .AllowAnyHeader();
                 });
             })
+            .AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                options.AddPolicy(RateLimiting.SignInPolicyName, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = apiOptions.SignInRateLimitPermitLimit,
+                            Window = apiOptions.SignInRateLimitWindow,
+                            QueueLimit = 0
+                        }));
+            })
             .AddEndpointsApiExplorer();
 
         services
-            .Configure<ApiOptions>(configuration.GetSection(ApiOptions.SectionName))
-            .Configure<AccessAuthenticationOptions>(configuration.GetSection(AccessAuthenticationOptions.SectionName))
+            .AddOptions<ApiOptions>().Bind(configuration.GetSection(ApiOptions.SectionName)).ValidateOnStart()
+            .Services
+            .AddOptions<AccessAuthenticationOptions>().Bind(configuration.GetSection(AccessAuthenticationOptions.SectionName)).ValidateOnStart()
+            .Services
             .AddScoped<MessageDispatcher>()
+            .AddScoped<IOAuthSignInService, OAuthSignInService>()
+            .AddSingleton<IAuthenticatorEnrolmentService, AuthenticatorEnrolmentService>()
+            .AddSingleton<IPendingSignInService, PendingSignInService>()
             .AddSingleton<IValidateOptions<AccessAuthenticationOptions>, AccessAuthenticationOptionsValidator>()
+            .AddSingleton<IValidateOptions<ApiOptions>, ApiOptionsValidator>()
             .AddSingleton<IJwtService, JwtService>()
             .AddHttpClient()
-            .AddSingleton<IHashingService, HashingService>()
             .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
+            .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
             .AddAccess(options =>
             {
                 configuration.GetSection(AccessOptions.SectionName).Bind(options);
@@ -163,6 +227,7 @@ public class Program
                 options.Schema = "access";
             })
             .UseSqlServerEventProcessing()
+            .AddProjection<ClientHandler>(ProjectionNames.Client)
             .AddProjection<IdentityHandler>(ProjectionNames.Identity)
             .AddProjection<PermissionHandler>(ProjectionNames.Permission)
             .AddProjection<RoleHandler>(ProjectionNames.Role)
@@ -193,8 +258,9 @@ public class Program
             {
                 configuration.GetSection(OAuthOptions.SectionName).Bind(builder.Options);
 
-                builder.UseInMemoryOAuthGrantRepository();
-            });
+                builder.UseSqlServerOAuthGrantRepository();
+            })
+            .AddAccessAuthorizationServer(configuration);
 
         var app = webApplicationBuilder.Build();
 
@@ -203,7 +269,22 @@ public class Program
             .ReportApiVersions()
             .Build();
 
+        if (useForwardedHeaders)
+        {
+            app.UseForwardedHeaders();
+        }
+
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHsts();
+        }
+
         app.UseCors();
+        app.UseRateLimiter();
+
+        // the authorization server (OpenIddict) handles its own endpoints (discovery, JSON Web Key Set, introspection,
+        // revocation, and the validation of token requests) in the authentication middleware
+        app.UseAuthentication();
 
         app.MapOpenApi().WithDocumentPerVersion();
         app.MapScalarApiReference(options =>
@@ -216,7 +297,19 @@ public class Program
 
         app.UseAccessAuthorization();
 
+        if (app.Services.GetRequiredService<IOptions<AuthorizationServerOptions>>().Value.Enabled)
+        {
+            app.UseSignInPageHeaders();
+
+            app.MapConnectEndpoints();
+            app.MapSignInEndpoints();
+            app.MapRazorPages()
+                .RequireRateLimiting(RateLimiting.SignInPolicyName);
+        }
+
         app
+            .MapAuthenticatorEndpoints(versionSet)
+            .MapClientEndpoints(versionSet)
             .MapIdentityEndpoints(versionSet)
             .MapOAuthEndpoints(versionSet)
             .MapPermissionEndpoints(versionSet)

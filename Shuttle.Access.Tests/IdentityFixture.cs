@@ -1,4 +1,4 @@
-using NUnit.Framework;
+﻿using NUnit.Framework;
 
 namespace Shuttle.Access.Tests;
 
@@ -10,7 +10,7 @@ public class IdentityFixture
     {
         var identity = new Identity();
 
-        identity.Register("name", "description", [], "registered-by", string.Empty, true);
+        identity.Register("name", "description", [], "registered-by", true);
 
         var added = identity.AddAlternateName("alternate@example.com");
 
@@ -25,7 +25,7 @@ public class IdentityFixture
     {
         var identity = new Identity();
 
-        identity.Register("name", "description", [], "registered-by", string.Empty, true);
+        identity.Register("name", "description", [], "registered-by", true);
         identity.AddAlternateName("alternate@example.com");
 
         Assert.That(() => identity.AddAlternateName("alternate@example.com"), Throws.TypeOf<ApplicationException>());
@@ -37,7 +37,7 @@ public class IdentityFixture
     {
         var identity = new Identity();
 
-        identity.Register("name", "description", [], "registered-by", string.Empty, true);
+        identity.Register("name", "description", [], "registered-by", true);
         identity.AddAlternateName("alternate@example.com");
 
         var removed = identity.RemoveAlternateName("alternate@example.com");
@@ -51,7 +51,7 @@ public class IdentityFixture
     {
         var identity = new Identity();
 
-        identity.Register("name", "description", [], "registered-by", string.Empty, true);
+        identity.Register("name", "description", [], "registered-by", true);
 
         Assert.That(() => identity.RemoveAlternateName("unknown@example.com"), Throws.TypeOf<InvalidOperationException>());
     }

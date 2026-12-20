@@ -1,4 +1,4 @@
-# Shuttle.Access
+﻿# Shuttle.Access
 
 An Identity and Access Management (IAM) platform providing fine-grained permissions in a session-based, multi-tenant
 environment.  Identities may sign in using an identity name and password, or through a generic OAuth mechanism.
@@ -56,6 +56,35 @@ Authorization: Bearer {jwt}
 An optional `Shuttle-Access-Tenant-Id` header selects the tenant; when it is absent the configured
 `AccessOptions.SystemTenantId` is used.
 
+### Validating access tokens locally
+
+The resolved session is cached per `Authorization` header, so an identical credential is not sent to Shuttle.Access
+on every request.  With the [authorization server](#authorization-server) enabled, an application can go further and
+validate its access tokens itself:
+
+```c#
+builder.Services.AddAccessAuthorization(options =>
+{
+    options.BaseAddress = "https://access.example.com";
+    options.TokenValidation = AccessTokenValidation.Local; // Delegated (default) | Local
+});
+
+// alongside the application's Hopper configuration
+hopperBuilder.AddAccessSessionCacheInvalidation();
+```
+
+- A bearer token of the authorization server is validated in-process (signature, issuer, lifetime and the
+  `shuttle-access` audience) against `{BaseAddress}/.well-known/openid-configuration` and its key set, which are cached
+  and re-fetched when the server rotates its keys.  An invalid token never reaches Shuttle.Access.
+- The session, with its permissions, is fetched from `GET /v1/sessions/self` once per session id (`sid`) and cached,
+  so renewed tokens of the same session need no call either: Shuttle.Access is called once per session, not per
+  request.
+- `AddAccessSessionCacheInvalidation()` keeps that cache correct: `SessionRefreshed` (e.g. a role's permissions
+  changed) reloads the session, and `SessionDeleted` / `AllSessionsDeleted` refuse the session's tokens at once, even
+  though they have not expired.  Without the subscription a change is noticed when the cache entry expires
+  (`SessionCacheDuration`).
+- Session tokens (`Shuttle.Access token=...`) and tokens of other issuers are still delegated.
+
 ## Calling Shuttle.Access as yourself
 
 Securing endpoints answers "who is calling me?".  A separate question — "who am *I*, and what may I do?" — is what
@@ -88,8 +117,25 @@ if (response is { IsSuccessStatusCode: true, Content: not null } &&
 ```
 
 Every `IAccessClient` endpoint is available and each is authorized against the permissions assigned to *your*
-identity.  Omitting `UseBearerAuthenticationProvider()` / `UsePasswordAuthenticationProvider()` fails the host at
-startup rather than on the first outbound call.
+identity.  Omitting an authentication provider (`UseBearerAuthenticationProvider()`,
+`UseClientCredentialsAuthenticationProvider()` or `UsePasswordAuthenticationProvider()`) fails the host at startup
+rather than on the first outbound call.
+
+When the [authorization server](#authorization-server) is enabled, an application can authenticate as a registered
+confidential client with the `client_credentials` grant instead of an identity name and password; the token is cached
+and renewed before it expires:
+
+```c#
+builder.Services
+    .AddAccessClient(options =>
+    {
+        options.BaseAddress = "https://access.example.com";
+    })
+    .UseClientCredentialsAuthenticationProvider(options =>
+    {
+        builder.Configuration.GetSection(ClientCredentialsAuthenticationInterceptorOptions.SectionName).Bind(options);
+    });
+```
 
 ### Console applications
 
@@ -241,6 +287,263 @@ A session records both names separately: `IdentityName` is always the identity's
 `SignInName` is whatever name was actually presented when the session was registered — which may be an alternate
 name, and may since have diverged from `IdentityName` if the identity was renamed or promoted.
 
+### Sign-in methods
+
+Each identity carries the ways in which it may sign in, as `IdentitySignInMethods` flags:
+
+| Flag | Value | Sign-in |
+| --- | --- | --- |
+| `Password` | `1` | Identity name and password (`/signin`, `POST /v1/sessions`), with the authenticator as a second factor |
+| `OAuth` | `2` | An upstream Shuttle.OAuth provider (`/signin/external/{provider}`, the `/v1/oauth` endpoints) |
+| `OpenId` | `4` | A bearer JWT from one of the configured `Issuers` |
+
+- An identity registered without any flags, as well as one registered before the flags existed, allows `OAuth` and
+  `OpenId` (`6`, `Identity.DefaultSignInMethods`) but **not** `Password`: password sign-in always has to be allowed
+  explicitly.  A registration that includes a password therefore has to include `Password` in its flags, and existing
+  identities that still sign in with a password have to be given it before deploying.  The system administrator is
+  registered with all of them (`7`); an existing system administrator is given `Password` once, at start-up, if its
+  methods are still the legacy default (it is left as it is once its methods have been set, so removing `Password`
+  from it is not undone).  An identity registered by an OAuth sign-in allows `OAuth` only.  At least one method is
+  required.
+- A sign-in by a method the identity does not allow fails in the same way as a wrong password, so that the response
+  does not show which methods an identity allows.  The check reads the identity's event stream, so it applies at once
+  whatever the consistency mode; for a bearer JWT it is made on every request.
+- Removing `Password` also removes the identity's authenticator and clears its password (`AuthenticatorRemoved`,
+  `PasswordRemoved`).  Without `Password` an identity cannot register an authenticator, have a password set or reset,
+  or receive a password reset token: MFA for the other methods is applied by the provider (see `RequireMultiFactor`).
+- Removing a method, or unlinking an external login, deletes the identity's sessions, since they may have been
+  established through it.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `PATCH /v1/identities/{id}/sign-in-methods` | `{ SignInMethods }` sets the flags |
+| `DELETE /v1/identities/{id}/external-logins?method=&provider=&subject=` | Unlinks an external login |
+
+Both are authorized against `AccessPermissions.Identities.Register`.  `POST /v1/identities` accepts an optional
+`SignInMethods` (a `Password` is refused when the flags do not include `Password`), and `POST /v1/identities/search`
+accepts `SignInMethod` (identities that allow every given flag) and `ShouldIncludeExternalLogins`.
+
+### External logins
+
+An account at an upstream provider is linked to an identity by the provider's stable subject identifier (the
+`IdentityExternalLogin` read model, unique per method, provider and subject), rather than by the name the provider
+reports:
+
+- A linked account signs in as its identity whatever name the provider reports, e.g. after a rename at the provider.
+- An account that is not linked is matched by name only when the provider *links by name*
+  (`Api:OAuthSignIn:{provider}:LinkByName`, `Issuers[]:LinkByName`, both `true` by default so that existing
+  deployments behave as before); it is then linked on that first sign-in.  Set `LinkByName` to `false` for a provider
+  that does not verify the name it reports (e.g. an unverified email address): an account is then used only by the
+  identity it was registered or linked with, and an identity that already has the name may not sign in through it.
+- An identity has at most one linked account per provider: another account at the provider that reports the same name
+  is refused.
+- The subject of an OAuth provider is read from its user data (`Api:OAuthSignIn:{provider}:SubjectPropertyName`, e.g.
+  `id` for GitHub); without one the account is matched by name only.  The subject of a JWT is its `SubjectClaimType`
+  claim (`sub`).
+
+## Password hashing
+
+Passwords are hashed with PBKDF2-HMAC-SHA512 using a random 16-byte salt per hash (`IHashingService.HashPassword`/`VerifyPassword`).  The hash is
+self-describing, so it is stored in the existing `PasswordHash` event and message properties without a new event
+version.  Hashes created before this scheme (unsalted SHA-256) are still accepted and are replaced by a new hash on the
+identity's next successful sign-in, as are hashes created with fewer than `PasswordHashIterations` iterations.
+
+Password sign-in is refused for an identity that has not been activated, and an identity name is locked out after
+`SignInMaxFailedAttempts` consecutive failures.  Lockout state lives in `IDistributedCache`: the in-memory default only
+locks out per instance, so register a shared cache (SQL Server, Redis) when the web API is scaled out.
+
+Generated passwords are never persisted: `GeneratedPassword` on the `RegisterIdentity`/`IdentityRegistered` messages,
+the `Registered` event and the `Identity` contract is obsolete and ignored, and the read-model column has been dropped.
+Older `Registered` events in the event store may still contain a plaintext generated password; identities registered
+that way should have their password reset.
+
+## Multi-factor authentication
+
+A password sign-in can require a second factor: a code from an authenticator app (TOTP, RFC 6238: HMAC-SHA1, 6 digits,
+30-second time steps), or one of the identity's single-use recovery codes.  Sign-ins through an upstream OAuth provider
+are left to that provider's own MFA, so only an identity that allows the `Password` [sign-in method](#sign-in-methods)
+may register an authenticator (`Available` on `GET /v1/identities/self/authenticator`).  An issuer of bearer JWTs can
+be required to have applied MFA with `RequireMultiFactor`.
+
+- Multi-factor authentication is optional per identity: an identity registers an authenticator for itself in the
+  Portal (profile drawer → *Authenticator*) or through the API below, never during a sign-in.  Registration is
+  confirmed with a first code and returns `Mfa:RecoveryCodeCount` recovery codes, which are shown only once.
+- Only an identity with a registered authenticator is asked for a code; every other identity signs in with its password
+  alone.  The interactive sign-in asks for the code on `/signin` itself once the password has been verified; the legacy
+  `POST /v1/sessions` returns `Result` `SecondFactorRequired` until the request carries the code in `OneTimeCode` (with
+  the password).
+- A code is accepted once only (its time step is recorded in the identity's event stream), within
+  `Mfa:TimeStepTolerance` time steps of the server's clock.  Wrong codes count towards the same lockout as wrong
+  passwords.
+- The `amr` claim of the ID token is `pwd`, `otp` and `mfa` after an authenticator code, and `pwd` and `mfa` after a
+  recovery code.
+- The shared secret is encrypted with the Data Protection key ring (`AuthorizationServer:DataProtection`) before it is
+  stored in the `AuthenticatorRegistered` event; recovery codes are stored as SHA-256 hashes.  Losing the key ring makes
+  every authenticator unusable (recovery codes still work), so persist and protect it as described under
+  [Production deployment](#production-deployment).
+- The read model only records `AuthenticatorRegisteredAt` (also on the `Identity` contract).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/identities/self/authenticator` | `RegisteredAt` and `RecoveryCodesRemaining` of the caller's authenticator |
+| `POST /v1/identities/self/authenticator/setup` | A new secret: `Secret`, `Uri` (`otpauth://`), `QrCodeSvg` and a `SetupToken` valid for 10 minutes |
+| `POST /v1/identities/self/authenticator` | `{ SetupToken, Code }` registers the authenticator and returns the recovery codes |
+| `POST /v1/identities/self/authenticator/recovery-codes` | `{ Code }` replaces the recovery codes |
+| `DELETE /v1/identities/self/authenticator` | `{ Code }` removes the caller's authenticator |
+| `DELETE /v1/identities/{id}/authenticator` | Removes an identity's authenticator (`access://identities/register`), e.g. when its device and recovery codes are lost |
+
+The self-service endpoints need a session and, except for `GET`, are rate limited with the sign-in policy; changing or
+removing a registered authenticator needs a current code (or a recovery code).
+
+## Clients
+
+A client is an OAuth2 / OpenID Connect client: a relying party such as the Portal, or a service that calls an API as
+itself.  Clients are event-sourced (`Client` aggregate, `Shuttle.Access.Events.Client.v1`) and projected into
+`access.Client`.  They are not tenant-owned, so every endpoint requires a system permission (`AccessPermissions.Clients.*`).
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /v1/clients/search` | `access://clients/view` | Searches clients by `Ids`, `ClientIds` or `Match` (part of the client id or display name) |
+| `GET /v1/clients/{id}` | `access://clients/view` | Returns a client; the secret itself is never returned, only `HasSecret`, `SecretSetAt` and `SecretExpiresAt` |
+| `POST /v1/clients` | `access://clients/register` | Registers a client; with `GenerateSecret` the secret is returned once in the response |
+| `PUT /v1/clients/{id}/configuration` | `access://clients/manage` | Replaces the display name, identity, grant types, scopes and JSON Web Key Set |
+| `POST /v1/clients/{id}/redirect-uris` | `access://clients/manage` | Adds a redirect URI (`{ "uri": "..." }`); `409 Conflict` when the client already has it |
+| `DELETE /v1/clients/{id}/redirect-uris?uri=...` | `access://clients/manage` | Removes a redirect URI; `404 Not Found` when the client does not have it |
+| `POST /v1/clients/{id}/post-logout-redirect-uris` | `access://clients/manage` | Adds a post-logout redirect URI |
+| `DELETE /v1/clients/{id}/post-logout-redirect-uris?uri=...` | `access://clients/manage` | Removes a post-logout redirect URI |
+| `POST /v1/clients/{id}/secret` | `access://clients/manage` | Generates a new secret for a confidential client, returned once |
+| `PATCH /v1/clients/{id}/status` | `access://clients/manage` | `1` activates, `2` deactivates |
+| `DELETE /v1/clients/{id}` | `access://clients/manage` | Removes the client; its client id can then be registered again |
+
+The client id, client type (`1` public, `2` confidential) and application type (`1` web, `2` native) are fixed at
+registration.  A client is active as soon as it is registered: completeness is not a precondition, so a client that
+lacks what a request needs (a grant type, a redirect URI or a credential) is simply refused by that request.  Redirect
+URIs are added and removed one at a time, after registration.  These rules apply:
+
+- Redirect and post-logout redirect URIs are absolute, without a fragment, user information or wildcard.  Web clients
+  use `https`; native clients use `https`, a private-use scheme or an `http` loopback IP address (RFC 8252).  Any `http`
+  URI is accepted only while `ClientRegistration:AllowHttpRedirectUris` is set, which is refused in production.
+- Grant types are `authorization_code`, `refresh_token` (needs `authorization_code`) and
+  `client_credentials` (needs an identity, whose roles give the client its permissions).
+- A public client cannot have a secret, a JSON Web Key Set or the `client_credentials` grant type.
+- Secrets are generated by the web API, hashed with `IHashingService.HashPassword` and only the hash is sent and stored.
+
+Requests are checked against these rules before they are dispatched and are refused with `400 Bad Request`, since a rule
+broken while a message is processed asynchronously would otherwise go unreported.  `ClientRegistration:SeedClients` are
+registered, with their redirect URIs, when the application is configured, if their client id is not yet registered.
+
+## Authorization server
+
+With `Shuttle:Access:AuthorizationServer:Enabled` the web API is also an OAuth2 / OpenID Connect authorization server
+([OpenIddict](https://documentation.openiddict.com/)).  It serves:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /.well-known/openid-configuration` | Discovery document |
+| `GET /.well-known/jwks` | JSON Web Key Set used to validate the access tokens |
+| `GET/POST /connect/authorize` | Authorization endpoint: the authorization code flow, with PKCE required (see `RequirePkceForConfidentialClients`) |
+| `POST /connect/token` | Token endpoint: the `authorization_code`, `refresh_token` and `client_credentials` grants |
+| `GET/POST /connect/userinfo` | `sub`, plus `name` and `preferred_username` with the `profile` scope |
+| `GET/POST /connect/endsession` | Signs out: ends the session and redirects to a registered post-logout redirect URI |
+| `POST /connect/introspect` | Token introspection, for confidential clients |
+| `POST /connect/revoke` | Token revocation |
+
+Clients are read from `access.ClientApplication`, which the client projection keeps in step with the `Client`
+aggregate; only an active client with at least one grant type is allowed anything.  A `client_credentials` token acts as
+the client's identity: its session is registered (or renewed) as for any other sign-in, so its permissions are those of
+the identity's roles.  Request the `access` scope to obtain a token for Shuttle.Access (audience `shuttle-access`):
+
+``` http
+POST /connect/token
+Authorization: Basic {base64(client_id:client_secret)}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&scope=access
+```
+
+The web API validates its own tokens in-process, so `Authorization: Bearer {access_token}` works on every endpoint
+and, unchanged, in every application secured by `Shuttle.Access.AspNetCore`.  Expired and revoked tokens and
+authorizations are pruned periodically.
+
+### Interactive sign-in
+
+Users sign in on the issuer's own origin, so neither credentials nor the sign-in cookie are ever handled by a client:
+
+| Page | Purpose |
+| --- | --- |
+| `/signin` | Identity name and password (while `Api:AllowPasswordAuthentication` is set) and a button per configured `Shuttle:OAuth` provider (`/signin/external/{provider}`, returning to `/signin/callback`); for an identity with an authenticator, the authenticator code (or a recovery code) on the same page once the password has been verified — see [Multi-factor authentication](#multi-factor-authentication) |
+| `/consent` | Asks for consent for a client registered with the `Explicit` consent type; the answer is remembered as a permanent authorization |
+| `/signout` | Confirms a sign-out requested without an `id_token_hint`, and reports a completed sign-out |
+
+- The pages mimic the Portal's sign-in card and follow the browser's colour-scheme preference (the Portal's dark
+  theme, or its light theme when the browser prefers light).  They run no scripts; their stylesheet is embedded in the
+  web API and served at `/signin/site.css`.  A provider's button shows its logo from
+  `{Api:ExtensionFolder}/OAuth/{SvgFileName or provider name}.svg` when that file exists.
+- The sign-in is remembered in the `Shuttle:Access:AuthorizationServer:SignIn:CookieName` cookie (`HttpOnly`,
+  `SameSite=Lax`, `Secure` outside development), which expires with `AccessOptions.SessionDuration` (sliding).
+- The password sign-in uses the usual checks (lockout after repeated failures, activation) and always reports the same
+  error; the pages are rate limited with the sign-in policy and served with a strict content security policy.
+- An upstream provider's redirect URI is `{Issuer}signin/callback`, which has to be registered with that provider.
+  Unknown identities are registered when `Api:OAuthRegisterUnknownIdentities` is set.
+- Each identity holds a single session, and every token and the sign-in cookie carry its id (`sid`).  Deleting the
+  session — `DELETE /v1/sessions/{id}`, `DELETE /v1/sessions/self` or signing out through `/connect/endsession` —
+  revokes the identity's authorizations and tokens, refuses the next refresh (`invalid_grant`), stops the web API from
+  accepting its access tokens and requires a new sign-in: the identity is signed out everywhere.
+- A session registered through the authorization server holds a session token per client (its `Application` is the
+  client id), so the sessions view shows the clients a session is used by.
+- `GET /v1/sessions/self/tenants` returns the caller's active tenants, and `GET /v1/server/configuration` returns the
+  `AuthorizationServerIssuer` while the server is enabled.  The Portal uses both to sign in with the authorization code
+  flow (client id `VITE_ACCESS_CLIENT_ID`, by default `shuttle-portal`).
+
+#### Shuttle.Portal
+
+The Portal has no sign-in form of its own: these pages are the only sign-in, and the Portal is a client like any
+other.
+
+- Its `/sign-in` route redirects to the issuer at once (offering a *Continue to sign in* button only after a failed
+  sign-in), and `/signin-callback` completes the authorization code flow.  Signing out ends the session through
+  `/connect/endsession`, which signs the identity out everywhere.
+- Tokens are held in memory only and sent as `Bearer` to every API, so a reload signs in again silently while the
+  issuer's sign-in cookie is valid.
+- The authorization server therefore has to be enabled (`Shuttle:Access:AuthorizationServer:Enabled`) for the Portal:
+  without an `AuthorizationServerIssuer` in the server configuration it cannot sign in.  The former
+  `VITE_ACCESS_USE_AUTHORIZATION_SERVER` setting, the Portal's password form and its `/oauth` callback have been
+  removed.
+- `POST /v1/sessions` and the `/v1/oauth` endpoints remain for other callers (e.g. `Shuttle.Access.RestClient`).
+
+### Production deployment
+
+Outside development the web API refuses to start unless:
+
+- **Certificates** are configured: at least one signing and one encryption certificate, preferably from Azure Key Vault
+  (`KeyVaultUri` + `CertificateName`, authenticated with `DefaultAzureCredential`, e.g. a managed identity with the
+  `Key Vault Secrets User` role).  The process, with Bicep and Terraform for the vault, certificates, key, identity and
+  roles, is in [Azure Key Vault](https://www.pendel.co.za/shuttle-access/azure-key-vault.html).
+- **The Data Protection key ring is shared**: `DataProtection:PersistKeysToDatabase` stores it in
+  `access.DataProtectionKey`, protected at rest by `DataProtection:KeyVaultKeyIdentifier` (a Key Vault key, needing
+  `Key Vault Crypto User`) or by `DataProtection:Certificate`.  It protects the sign-in cookie and the antiforgery
+  tokens, so every instance has to share it.
+
+Behind a TLS-terminating proxy or ingress, list it in `Shuttle:Access:Api:ForwardedHeaders` (`KnownProxies` or
+`KnownNetworks`): the server refuses requests that do not arrive over `https`, and the sign-in rate limit is per caller
+IP address.  `UseHsts()` is applied outside the `Development` environment.
+
+**Rotating a signing certificate** — OpenIddict signs with the certificate that expires last, so a new one is added
+with an `ActivateAt` instead of replacing the old one:
+
+1. Create the new certificate version in Key Vault and add it to `SigningCertificates` with its `Version` pinned and
+   `ActivateAt` at least the resource servers' key set cache period (`Local` validation: on an unknown key at once;
+   `Microsoft.IdentityModel` default: up to 12 hours; 24 hours is a safe default) plus `AccessTokenLifetime` in the
+   future.  Deploy: the key is published in the JSON Web Key Set but does not sign yet.
+2. At `ActivateAt` every instance starts signing with it — no deployment is needed.
+3. Once `RefreshTokenLifetime` has passed (refresh tokens and authorization codes are signed too), remove the old
+   certificate.
+
+Encryption certificates rotate the same way (they are not published, so `ActivateAt` only has to cover a rolling
+deployment); keep the old one for `RefreshTokenLifetime` as well, since it decrypts stored refresh tokens.  A full
+runbook, and how the server is checked with the OpenID Foundation conformance suite, are in [conformance](conformance/)
+and the [Pendel documentation](https://www.pendel.co.za/shuttle-access/authorization-server.html).
+
 ## Consistency
 
 Shuttle.Access is event-sourced (`Shuttle.Recall`): every mutation is appended to an event store, and the `Identity`,
@@ -330,9 +633,17 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `SystemTenantId` | `c3ee3908-716b-48df-abda-33b49e09be97` | Id of the built-in system tenant |
 | `SystemTenantName` | `System` | Name of the built-in system tenant |
 | `SystemAdministratorIdentityName` | `shuttle-admin` | Identity name seeded on first run |
-| `SystemAdministratorPassword` | `shuttle-admin` | Password seeded on first run — change this |
+| `SystemAdministratorPassword` | `shuttle-admin` | Password seeded on first run — `Shuttle.Access.WebApi` and `Shuttle.Access.Server` refuse to start in the `Production` environment while this is the default (or empty) |
 | `SessionDuration` | `08:00:00` | How long a session is valid for once registered |
 | `SessionRenewalTolerance` | `00:15:00` | Window before expiry within which a session is renewed rather than re-issued |
+| `PasswordHashIterations` | `210000` | PBKDF2-HMAC-SHA512 iterations for new password hashes (minimum `100000`) — see [Password hashing](#password-hashing) |
+| `SignInMaxFailedAttempts` | `5` | Consecutive failed password sign-ins after which the identity name is locked out |
+| `SignInLockoutDuration` | `00:15:00` | How long an identity name stays locked out |
+| `Mfa:Issuer` | `Shuttle Access` | The issuer shown in the authenticator app (no colon) |
+| `Mfa:RecoveryCodeCount` | `10` | Recovery codes issued with an authenticator (1–20) |
+| `Mfa:TimeStepTolerance` | `1` | 30-second time steps before and after the current one whose codes are accepted (0–2) |
+| `ClientRegistration:AllowHttpRedirectUris` | `false` | Accepts `http` redirect URIs for any client — development only; refused in the `Production` environment |
+| `ClientRegistration:SeedClients` | `[]` | Clients registered when the application is configured: `ClientId`, `DisplayName`, `ClientType`, `ApplicationType`, `ConsentType`, `RedirectUris`, `PostLogoutRedirectUris`, `GrantTypes`, `Scopes`, `IdentityName` (registered without a password when missing) and `Secret` (development only; refused in the `Production` environment) — see [Clients](#clients) |
 
 ### `Shuttle:Access:Api` — `Shuttle.Access.WebApi`
 
@@ -340,7 +651,14 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | --- | --- | --- |
 | `AllowPasswordAuthentication` | `true` | Whether `POST /v1/sessions` accepts an identity name/password body |
 | `OAuthRegisterUnknownIdentities` | `true` | Whether a successful OAuth sign-in registers a new identity when none exists |
+| `OAuthSignIn:{provider}:LinkByName` | `true` | Whether an account at the provider that is not linked yet is linked to the identity with the name it reports — see [External logins](#external-logins) |
+| `OAuthSignIn:{provider}:SubjectPropertyName` | *(empty)* | The property of the provider's user data holding the account's stable identifier (e.g. `id`); required when `LinkByName` is `false` |
 | `ExtensionFolder` | `./.extension` | Folder Shuttle.Access.WebApi looks in for OAuth provider SVG icons (`{ExtensionFolder}/OAuth/{provider}.svg`) |
+| `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal).  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
+| `SignInRateLimitPermitLimit` | `20` | Requests permitted per client IP address per window on the credential endpoints (`POST /v1/sessions`, the OAuth endpoints, password change/reset); excess requests receive `429 Too Many Requests` |
+| `SignInRateLimitWindow` | `00:01:00` | Fixed window for `SignInRateLimitPermitLimit` |
+| `ForwardedHeaders:KnownProxies` | `[]` | IP addresses of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted |
+| `ForwardedHeaders:KnownNetworks` | `[]` | Networks (CIDR, e.g. `10.0.0.0/23`) of trusted reverse proxies; forwarded headers are only processed when either list is set |
 
 ### `Shuttle:Access:Authorization` — `Shuttle.Access.AspNetCore` / `Shuttle.Access.WebApi`
 
@@ -353,8 +671,74 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | --- | --- | --- | --- |
 | `BaseAddress` | every app except `Shuttle.Access.WebApi` | *(empty)* | Address of the `Shuttle.Access.WebApi` deployment that resolves the caller's session |
 | `Realm` | every app | `API` | Realm reported on a `401` challenge |
-| `InsecureModeEnabled` | `Shuttle.Access.WebApi` only | `false` | Bypasses signature validation — never enable in production |
+| `TokenValidation` | every app except `Shuttle.Access.WebApi` | `Delegated` | `Local` validates the authorization server's access tokens in-process (see [Validating access tokens locally](#validating-access-tokens-locally)) |
+| `Audience` | every app except `Shuttle.Access.WebApi` | `shuttle-access` | Audience a locally validated access token has to carry |
+| `RequireHttpsMetadata` | every app except `Shuttle.Access.WebApi` | `true` | Whether the discovery document and key set have to be retrieved over `https` (switch off for local development only) |
+| `SessionCacheDuration` | every app except `Shuttle.Access.WebApi` | `00:05:00` | How long a resolved session is cached; evicted earlier on a published session change |
+| `RevokedSessionRetention` | every app except `Shuttle.Access.WebApi` | `01:00:00` | How long the tokens of a deleted session keep being refused (at least the access token lifetime) |
+| `InsecureModeEnabled` | `Shuttle.Access.WebApi` only | `false` | Logs the header and payload (never the signature) of received JWTs for diagnostics; it does **not** bypass validation.  Never enable in production, since payloads may contain personal data |
 | `Issuers` | `Shuttle.Access.WebApi` only | `[]` | Accepted JWT issuers — see [JSON Web Tokens](https://www.pendel.co.za/shuttle-access/json-web-tokens.html) |
+
+Each entry in `Issuers` additionally accepts:
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `RequireAudience` | `true` | At least one entry in `Audiences` is required, so that a token the issuer minted for another application is never accepted.  Startup fails for an issuer without `Audiences` unless this is explicitly `false` |
+| `JwksRefreshMinimumInterval` | `00:05:00` | A token signed with a key missing from the cached key set (e.g. after the issuer rotated its keys) triggers a re-fetch of `JwksUri`, at most once per this interval |
+| `SubjectClaimType` | `sub` | The claim holding the stable identifier by which the token's subject is linked to an identity |
+| `LinkByName` | `true` | Whether a subject that is not linked yet is linked to the identity named by `IdentityNameClaimTypes` — see [External logins](#external-logins) |
+| `RequireMultiFactor` | `false` | Accept a token only when its `amr` claim holds one of `MultiFactorAmrValues`, i.e. the issuer applied MFA |
+| `MultiFactorAmrValues` | `["mfa", "otp", "hwk", "swk", "fpt"]` | The `amr` values (RFC 8176) that show multi-factor authentication |
+
+### `Shuttle:Access:AuthorizationServer` — `Shuttle.Access.WebApi`
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Enables the [authorization server](#authorization-server) |
+| `Issuer` | *(empty)* | Absolute issuer URI (e.g. `https://access.example.com/`); `https` unless `Development:AllowHttp` |
+| `AccessTokenLifetime` | `00:10:00` | Lifetime of issued access tokens; at most one hour outside development |
+| `AuthorizationCodeLifetime` | `00:01:00` | Lifetime of authorization codes |
+| `IdentityTokenLifetime` | `00:10:00` | Lifetime of identity tokens |
+| `RefreshTokenLifetime` | `14.00:00:00` | Lifetime of refresh tokens, which are rotated on every use |
+| `RefreshTokenReuseLeeway` | `00:00:30` | How long a redeemed refresh token may be redeemed again (e.g. by concurrent requests) |
+| `UseReferenceRefreshTokens` | `true` | Stores refresh tokens and hands out only a reference, so that they can be revoked |
+| `SignIn:CookieName` | `__Host-shuttle-access` | Name of the sign-in cookie; the `__Host-` prefix is dropped while `Development:AllowHttp` is set |
+| `SigningCertificates` | `[]` | Certificates that sign tokens; all are published in the JSON Web Key Set and the active one that expires last signs |
+| `EncryptionCertificates` | `[]` | Certificates that encrypt tokens other than access tokens (which are signed JWTs); the active one that expires last encrypts, all decrypt |
+| `RequirePkceForConfidentialClients` | `true` | Requires PKCE of confidential clients as well (public clients always); switch off only for a client that cannot send a code challenge, such as the conformance suite |
+| `PruneInterval` | `01:00:00` | How often expired and revoked tokens and authorizations are pruned; `00:00:00` disables pruning |
+| `PruneAfter` | `14.00:00:00` | Minimum age of a token or authorization before it is pruned |
+
+Each certificate comes from exactly one of:
+
+- Azure Key Vault: `KeyVaultUri`, `CertificateName` and optionally `Version` (the latest when empty; pin it for signing
+  certificates, since a renewal would otherwise sign at the next start before it has been published);
+- a PKCS#12 file: `Path`, `Password`;
+- a certificate store: `Thumbprint`, with `StoreName` = `My` and `StoreLocation` = `CurrentUser` by default.
+
+`ActivateAt` (optional) delays the use of a certificate for signing or encrypting until then, for rotation.  At least
+one active signing and one active encryption certificate is required unless a development key option below is used.
+
+`DataProtection` (the ASP.NET Core Data Protection key ring of the sign-in cookie and antiforgery tokens):
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `ApplicationName` | `Shuttle.Access` | Isolates the key ring; the same on every instance |
+| `PersistKeysToDatabase` | `false` | Stores the key ring in `access.DataProtectionKey`; required outside development |
+| `KeyVaultKeyIdentifier` | *(empty)* | Azure Key Vault key (e.g. `https://kv.vault.azure.net/keys/access-data-protection`) that wraps the keys at rest |
+| `Certificate` | *(none)* | Certificate (as above) that encrypts the keys at rest, instead of `KeyVaultKeyIdentifier` |
+| `PreviousCertificates` | `[]` | Replaced certificates that still decrypt existing keys |
+
+Outside development exactly one of `KeyVaultKeyIdentifier` and `Certificate` is required.
+
+`Development` (refused in production, and each setting needs `Development:Enabled`):
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `Enabled` | `false` | Allows the development settings below |
+| `AllowHttp` | `false` | Allows an `http` issuer and requests over `http` |
+| `UseDevelopmentCertificates` | `false` | Uses OpenIddict's self-signed development certificates (persisted in the user's certificate store) |
+| `UseEphemeralKeys` | `false` | Uses in-memory keys, so tokens do not survive a restart (tests) |
 
 ### `Shuttle:Access:Server` — `Shuttle.Access.Server`
 
@@ -369,6 +753,7 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | --- | --- | --- |
 | `ConnectionString` | *(empty)* | Overrides `ConnectionStrings:Access` when set |
 | `CommandTimeout` | `00:00:30` | SQL command timeout |
+| `OAuthGrantLifetime` | `00:10:00` | How long an upstream OAuth grant (state + PKCE verifier) stored in `access.OAuthGrant` may be redeemed; each grant is redeemable once |
 
 ### `Shuttle:Access:Client` — `Shuttle.Access.RestClient`
 
@@ -384,6 +769,16 @@ validates issuers and tokens). The properties each binds are disjoint, so nothin
 | `IdentityName` | *(empty)* | Identity used to authenticate this application as itself |
 | `Password` | *(empty)* | Password for `IdentityName` |
 | `TenantId` | *(none)* | Tenant to authenticate against, if not the system tenant |
+
+#### `Shuttle:Access:Client:ClientCredentialsAuthenticationInterceptor`
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `ClientId` | *(empty)* | Client id of a confidential client with the `client_credentials` grant type |
+| `ClientSecret` | *(empty)* | Secret of the client |
+| `Scope` | `access` | Scope(s) requested, separated by spaces |
+| `TenantId` | *(none)* | Tenant to authenticate against, if not the system tenant |
+| `TokenEndpoint` | *(empty)* | Token endpoint; read from `{BaseAddress}/.well-known/openid-configuration` when empty |
 
 ### `Shuttle:Recall:EventProcessing:ImmediateConsistency` — consistency toggle
 

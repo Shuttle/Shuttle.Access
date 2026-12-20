@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+﻿using Microsoft.AspNetCore.Mvc.Testing;
 using Moq;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Access.WebApi;
@@ -10,8 +10,17 @@ using Shuttle.Recall.SqlServer.Storage;
 
 namespace Shuttle.Access.Tests.Integration;
 
-public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilder = null, bool useMessaging = true, Guid? tenantId = null) : WebApplicationFactory<Program>
+/// <param name="webHostBuilder">Further configures the web host.</param>
+/// <param name="useMessaging">Dispatches through the Hopper bus (eventual consistency) rather than directly to participants.</param>
+/// <param name="tenantId">The tenant of the stubbed session.</param>
+/// <param name="useAccessSessionResolver">
+///     Uses the real <see cref="AccessSessionResolver" /> (backed by the <see cref="SessionQuery" /> and
+///     <see cref="Mediator" /> mocks) instead of a stub that authenticates any `Authorization` header.
+/// </param>
+/// <param name="configureServices">Further configures the services, after the mocks have been registered.</param>
+public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilder = null, bool useMessaging = true, Guid? tenantId = null, bool useAccessSessionResolver = false, Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
+    public Mock<IClientQuery> ClientQuery { get; } = new();
     public Mock<IIdentityQuery> IdentityQuery { get; } = new();
     public Mock<IMediator> Mediator { get; } = new();
     public Mock<IOAuthGrantRepository> OAuthGrantRepository { get; } = new();
@@ -73,6 +82,7 @@ public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilde
 
             services.AddSingleton(new Mock<ISubscriptionService>().Object);
             services.AddSingleton(OAuthGrantRepository.Object);
+            services.AddSingleton(ClientQuery.Object);
             services.AddSingleton(IdentityQuery.Object);
             services.AddSingleton(Mediator.Object);
             services.AddSingleton(PermissionQuery.Object);
@@ -84,7 +94,12 @@ public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilde
             // Credential validation is covered by `AccessSessionResolverFixture`.  These fixtures exercise the
             // endpoints, so the resolver is stubbed — but it still honours the presence of an `Authorization` header
             // so that removing it genuinely yields no session.
-            services.AddScoped<ISessionResolver>(_ => new FixtureSessionResolver(session, resolvedTenantId));
+            if (!useAccessSessionResolver)
+            {
+                services.AddScoped<ISessionResolver>(_ => new FixtureSessionResolver(session, resolvedTenantId));
+            }
+
+            configureServices?.Invoke(services);
         });
     }
 

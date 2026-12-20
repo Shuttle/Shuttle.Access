@@ -32,7 +32,7 @@ public class ResetPasswordParticipant(IHashingService hashingService, IEventStor
             throw new ApplicationException(Access.Resources.InvalidCredentialsException);
         }
 
-        stream.Add(identity.SetPassword(_hashingService.Sha256(message.Password)));
+        stream.Add(identity.SetPassword(_hashingService.HashPassword(message.Password)));
 
         await _eventStore.SaveAsync(stream, builder => builder.Audit(message.AuditTenantId, message.AuditIdentityName), cancellationToken);
     }
