@@ -21,7 +21,8 @@ public class ApiOptions
     public TimeSpan ConfigureApplicationTimeout { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    ///     Origins allowed to call the web API from a browser.  `*` allows any origin and must be opted into explicitly;
+    ///     Origins allowed to call the web API from a browser, configured as an array or as a single comma-separated string
+    ///     (resolved in `Program`, since the configuration binder ignores a plain string for a list).  `*` allows any origin and must be opted into explicitly;
     ///     when the list is empty any origin is allowed in the `Development` environment only, and none otherwise.
     /// </summary>
     public List<string> AllowedCorsOrigins { get; set; } = [];

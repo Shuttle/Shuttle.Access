@@ -654,7 +654,7 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `OAuthSignIn:{provider}:LinkByName` | `true` | Whether an account at the provider that is not linked yet is linked to the identity with the name it reports — see [External logins](#external-logins) |
 | `OAuthSignIn:{provider}:SubjectPropertyName` | *(empty)* | The property of the provider's user data holding the account's stable identifier (e.g. `id`); required when `LinkByName` is `false` |
 | `ExtensionFolder` | `./.extension` | Folder Shuttle.Access.WebApi looks in for OAuth provider SVG icons (`{ExtensionFolder}/OAuth/{provider}.svg`) |
-| `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal).  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
+| `AllowedCorsOrigins` | `[]` | Origins allowed to call the web API from a browser (e.g. the Portal), as an array or a comma-separated string.  `*` allows any origin and has to be opted into explicitly.  When empty, any origin is allowed in the `Development` environment only, and **none** otherwise |
 | `SignInRateLimitPermitLimit` | `20` | Requests permitted per client IP address per window on the credential endpoints (`POST /v1/sessions`, the OAuth endpoints, password change/reset); excess requests receive `429 Too Many Requests` |
 | `SignInRateLimitWindow` | `00:01:00` | Fixed window for `SignInRateLimitPermitLimit` |
 | `ForwardedHeaders:KnownProxies` | `[]` | IP addresses of reverse proxies whose `X-Forwarded-For` / `X-Forwarded-Proto` headers are trusted |

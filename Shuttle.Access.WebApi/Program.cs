@@ -89,7 +89,15 @@ public class Program
             });
 
         var apiOptions = configuration.GetSection(ApiOptions.SectionName).Get<ApiOptions>() ?? new ApiOptions();
-        var useForwardedHeaders = apiOptions.ForwardedHeaders.KnownProxies.Count > 0 || apiOptions.ForwardedHeaders.KnownNetworks.Count > 0;
+
+        // a single (comma-separated) string, e.g. "*" or "https://a.example.com,https://b.example.com", is accepted as well as an array
+        var allowedCorsOrigins = apiOptions.AllowedCorsOrigins
+            .Append(configuration.GetSection($"{ApiOptions.SectionName}:{nameof(ApiOptions.AllowedCorsOrigins)}").Value ?? string.Empty)
+            .SelectMany(origins => origins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var useForwardedHeaders =apiOptions.ForwardedHeaders.KnownProxies.Count > 0 || apiOptions.ForwardedHeaders.KnownNetworks.Count > 0;
 
         if (useForwardedHeaders)
         {
@@ -118,13 +126,13 @@ public class Program
             {
                 options.AddDefaultPolicy(builder =>
                 {
-                    if (apiOptions.AllowedCorsOrigins.Contains("*"))
+                    if (allowedCorsOrigins.Contains("*"))
                     {
                         builder.AllowAnyOrigin();
                     }
-                    else if (apiOptions.AllowedCorsOrigins.Count > 0)
+                    else if (allowedCorsOrigins.Length > 0)
                     {
-                        builder.WithOrigins(apiOptions.AllowedCorsOrigins.ToArray());
+                        builder.WithOrigins(allowedCorsOrigins);
                     }
                     else if (webApplicationBuilder.Environment.IsDevelopment())
                     {
