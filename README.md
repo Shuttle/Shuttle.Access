@@ -814,13 +814,13 @@ applications do not start until these have been hashed:
 Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "access" --upgrade-id-keys
 ```
 
-The `IdKey` table no longer contains the actual keys once they have been hashed, and they cannot be recovered from the hashes.  The console application does not make a backup of the table, since the copy would keep the plain text keys in the database.  If the keys are still required, copy the table before running the upgrade:
+The `IdKey` table no longer contains the actual keys once they have been hashed, and they cannot be recovered from the hashes.  If the keys are still required, add the `--backup` argument to copy them to the `[access].[IdKeyPlainText]` table before they are replaced:
 
-```sql
-SELECT [UniqueKey], [Id] INTO [access].[IdKeyPlainText] FROM [access].[IdKey];
+```bash
+Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "access" --upgrade-id-keys --backup
 ```
 
-Remove the copy when it is no longer required, as it may contain personal data.
+The upgrade fails when the table already exists.  No backup is made by default, since it keeps the plain text keys, which may contain personal data, in the database; remove the table when it is no longer required.
 
 The upgrade cannot be reversed.  Configure `IdKeySecret` for both applications before starting the new versions.
 
