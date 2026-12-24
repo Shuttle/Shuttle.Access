@@ -23,9 +23,9 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.16" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <PackageReference Include="Shuttle.OAuth" Version="22.1.0" />
-    <PackageReference Include="Shuttle.Recall" Version="24.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="24.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="24.1.0" />
+    <PackageReference Include="Shuttle.Recall" Version="25.0.0-rc.1" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="25.0.0-rc.1" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="25.0.0-rc.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 

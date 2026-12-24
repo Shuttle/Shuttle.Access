@@ -179,6 +179,7 @@ public class Program
             .AddHttpClient()
             .AddSingleton<IPasswordGenerator, DefaultPasswordGenerator>()
             .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
+            .AddSingleton<IValidateOptions<SqlServerStorageOptions>, IdKeySecretOptionsValidator>()
             .AddAccess(options =>
             {
                 configuration.GetSection(AccessOptions.SectionName).Bind(options);
@@ -231,6 +232,8 @@ public class Program
             })
             .UseSqlServerEventStorage(options =>
             {
+                configuration.GetSection(SqlServerStorageOptions.SectionName).Bind(options);
+
                 options.ConnectionString = accessConnectionString;
                 options.Schema = "access";
             })

@@ -786,6 +786,36 @@ Outside development exactly one of `KeyVaultKeyIdentifier` and `Certificate` is 
 | --- | --- | --- | --- |
 | `Enabled` | `true` | `false` | Selects immediate vs. eventual consistency — see [Consistency](#consistency) above |
 
+### `Shuttle:Recall:SqlServer:Storage` — event store keys
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `IdKeySecret` | *(empty)* | Secret of at least 32 characters, required by both `Shuttle.Access.WebApi` and `Shuttle.Access.Server` |
+
+The unique keys of identities, roles, permissions, tenants, and clients (e.g. an identity name, which may be an e-mail
+address) are stored in `access.IdKey` as hashes that are created using `IdKeySecret`:
+
+- `Shuttle.Access.WebApi` and `Shuttle.Access.Server` have to use the same value.  An application fails on startup when
+  there is no secret, or when it differs from the one first used with the database.
+- Keep the secret outside of `appsettings.json` and the database: use the `Shuttle__Recall__SqlServer__Storage__IdKeySecret`
+  environment variable (e.g. from a key vault), or user secrets for development.  The value in `.package` is only
+  intended for the demo containers.
+- Keep a safe copy.  The keys cannot be recovered from the hashes, so the secret cannot be changed once it is in use.
+
+**Upgrading an existing database** — `Shuttle.Recall` versions prior to 25.0.0 stored the keys as plain text, and the
+applications do not start until these have been hashed:
+
+1. Back up the database, and stop the web API and the server.
+2. If `.scripts/rekey-roles.sql` is still required, run it now since it cannot be used once the keys have been hashed.
+3. Set the `SHUTTLE_RECALL_ID_KEY_SECRET` environment variable to the value that will be used for `IdKeySecret`.
+4. Run the `Shuttle.Recall.SqlServer.Storage.Database` console application from the `Shuttle.Recall` repository:
+
+```bash
+Shuttle.Recall.SqlServer.Storage.Database --connection-string "connection-string" --schema "access" --upgrade-id-keys
+```
+
+This cannot be reversed.  Configure `IdKeySecret` for both applications before starting the new versions.
+
 # Documentation
 
 Please visit the [Shuttle.Access documentation](https://www.pendel.co.za/shuttle-access/home.html) for more information.

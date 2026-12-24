@@ -65,6 +65,7 @@ internal class Program
                     .AddOptions<ServerOptions>().Bind(configuration.GetSection(ServerOptions.SectionName))
                     .Services
                     .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()
+                    .AddSingleton<IValidateOptions<SqlServerStorageOptions>, IdKeySecretOptionsValidator>()
                     .AddAccess(options =>
                     {
                         // previously unbound: the server ignored `Shuttle:Access` (system tenant, administrator

@@ -113,6 +113,11 @@
         },
         "ProjectionProcessorIdleDurations": [ "00:00:01", "00:00:02", "00:00:05", "00:00:10", "00:00:30" ],
         "ProjectionThreadCount": 1
+      },
+      "SqlServer": {
+        "Storage": {
+          "IdKeySecret": "shuttle-access-demo-id-key-secret-value"
+        }
       }
     }
   }

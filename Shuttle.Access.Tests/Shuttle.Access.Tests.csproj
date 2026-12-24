@@ -5,7 +5,7 @@
     <PackageReference Include="Moq" Version="4.21.0" />
     <PackageReference Include="NUnit" Version="5.0.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="24.1.0" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="25.0.0-rc.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 

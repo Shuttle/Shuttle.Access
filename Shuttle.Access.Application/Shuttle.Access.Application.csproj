@@ -8,9 +8,9 @@
     <PackageReference Include="Shuttle.Contract" Version="21.0.1" />
     <PackageReference Include="Shuttle.Mediator" Version="22.0.0" />
     <PackageReference Include="Shuttle.Hopper" Version="23.2.0" />
-    <PackageReference Include="Shuttle.Recall" Version="24.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="24.1.0" />
-    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="24.1.0" />
+    <PackageReference Include="Shuttle.Recall" Version="25.0.0-rc.1" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="25.0.0-rc.1" />
+    <PackageReference Include="Shuttle.Recall.SqlServer.Storage" Version="25.0.0-rc.1" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 

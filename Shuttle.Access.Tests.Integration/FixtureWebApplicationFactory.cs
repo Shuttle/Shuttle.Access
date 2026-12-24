@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc.Testing;
 using Moq;
 using Shuttle.Access.AspNetCore;
+using Shuttle.Access.Hosting;
 using Shuttle.Access.WebApi;
 using Shuttle.Mediator;
 using Shuttle.Hopper;
@@ -74,6 +75,13 @@ public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilde
             {
                 options.ConfigureDatabase = false;
             });
+
+            // The key repository is not used by these fixtures, so a secret is not required.  One is not configured here
+            // since it would be compared to, or stored as, the secret of the database that is being used.
+            foreach (var descriptor in services.Where(item => item.ImplementationType == typeof(IdKeySecretOptionsValidator)).ToList())
+            {
+                services.Remove(descriptor);
+            }
 
             // Most fixtures exercise the WebApi -> Hopper bus contract specifically, so messaging defaults on;
             // pass useMessaging: false to instead exercise the direct-to-participant dispatch path (i.e. immediate
