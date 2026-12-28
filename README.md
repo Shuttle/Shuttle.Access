@@ -552,9 +552,11 @@ are not removed automatically.
 
 ### Upgrading
 
-The new projection first has to catch up with the existing events when an existing deployment is upgraded.  The web API only
-registers missing permissions when it starts and every projection is up to date, so it has to be started a second time
-before the new permissions are available.
+The new projection first has to catch up with the existing events when an existing deployment is upgraded.  Missing
+permissions are registered when the web API starts and every projection is up to date.  Until then it is attempted again
+every 5 seconds in the background, while the web API already handles requests, so the new permissions may only be available
+some time after the first start.  This needs something that processes the projections: the web API itself
+(`Shuttle:Recall:EventProcessing:AutoStart`, which is `true` in its `appsettings.json`) or `Shuttle.Access.Server`.
 
 ## Authorization server
 
