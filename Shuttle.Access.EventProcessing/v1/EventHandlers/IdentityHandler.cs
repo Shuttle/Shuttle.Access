@@ -89,14 +89,13 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
 
         var model = await _accessDbContext.IdentityAlternateNames.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.Name == context.Event.Name, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.IdentityAlternateNames.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.IdentityAlternateNames.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[AlternateNameRemoved] : id = '{PrimitiveEventId}' / name = '{Name}'", context.PrimitiveEvent.Id, context.Event.Name);
 
@@ -291,21 +290,20 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
 
         var model = await _accessDbContext.Identities.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.Identities.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.Identities.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[Removed] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
 
         await _bus.PublishAsync(new IdentityRemoved
         {
-            Id = model.Id,
-            Name = model.Name
+            Id = context.PrimitiveEvent.Id,
+            Name = model?.Name ?? context.Event.Name
         }, cancellationToken: cancellationToken);
     }
 
@@ -359,21 +357,20 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
 
         var model = await _accessDbContext.IdentityRoles.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.RoleId == context.Event.RoleId, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.IdentityRoles.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.IdentityRoles.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[RoleRemoved] : id = '{PrimitiveEventId}' / role id = '{RoleId}'", context.PrimitiveEvent.Id, context.Event.RoleId);
 
         await _bus.PublishAsync(new IdentityRoleRemoved
         {
-            IdentityId = model.IdentityId,
-            RoleId = model.RoleId
+            IdentityId = context.PrimitiveEvent.Id,
+            RoleId = context.Event.RoleId
         }, cancellationToken: cancellationToken);
     }
 
@@ -417,14 +414,13 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
 
         var model = await _accessDbContext.IdentityTenants.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.TenantId == context.Event.TenantId, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.IdentityTenants.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.IdentityTenants.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[TenantRemoved] : id = '{PrimitiveEventId}' / tenant id = '{TenantId}'", context.PrimitiveEvent.Id, context.Event.TenantId);
 

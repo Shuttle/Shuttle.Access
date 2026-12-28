@@ -55,7 +55,7 @@ public class Tenant
 
     public Removed Remove()
     {
-        return On(new Removed());
+        return On(new Removed { Name = Name });
     }
 
     public StatusSet SetStatus(TenantStatus status)

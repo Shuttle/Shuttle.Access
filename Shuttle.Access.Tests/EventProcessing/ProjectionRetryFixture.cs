@@ -13,8 +13,8 @@ using ExtensionsOptions = Microsoft.Extensions.Options.Options;
 namespace Shuttle.Access.Tests.EventProcessing;
 
 /// <summary>
-///     The row is saved before the message is published.  When the publishing fails, the event is handled again: the row may
-///     not be added a second time, and the message still has to be published.
+///     The row is saved, or removed, before the message is published.  When the publishing fails, the event is handled again:
+///     the row may not be added a second time, or may already be gone, and the message still has to be published.
 /// </summary>
 [TestFixture]
 public class ProjectionRetryFixture
@@ -122,6 +122,108 @@ public class ProjectionRetryFixture
             dbContext => dbContext.Clients.CountAsync(item => item.Id == _id), message => message.Id == _id && message.ClientId == "client");
     }
 
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_role_async()
+    {
+        await RetryAsync<Events.Role.v1.Removed, RoleRemoved>(GetRoleHandler, new() { Name = "role" },
+            dbContext => dbContext.Roles.CountAsync(item => item.Id == _roleId), message => message.Id == _roleId && message.Name == "role", _roleId, 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_role_permission_async()
+    {
+        await AddAsync(dbContext => dbContext.RolePermissions.Add(new() { RoleId = _roleId, PermissionId = _permissionId, TenantId = _tenantId }));
+
+        await RetryAsync<Events.Role.v1.PermissionRemoved, RolePermissionRemoved>(GetRoleHandler, new() { PermissionId = _permissionId },
+            dbContext => dbContext.RolePermissions.CountAsync(), message => message.RoleId == _roleId && message.PermissionId == _permissionId, _roleId, 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_identity_async()
+    {
+        await AddIdentityAsync();
+
+        await RetryAsync<Events.Identity.v1.Removed, IdentityRemoved>(GetIdentityHandler, new() { Name = "identity" },
+            dbContext => dbContext.Identities.CountAsync(item => item.Id == _id), message => message.Id == _id && message.Name == "identity", expected: 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_alternate_name_async()
+    {
+        await AddIdentityAsync();
+        await AddAsync(dbContext => dbContext.IdentityAlternateNames.Add(new() { IdentityId = _id, Name = "alternate" }));
+
+        await RetryAsync<Events.Identity.v1.AlternateNameRemoved, IdentityAlternateNameRemoved>(GetIdentityHandler, new() { Name = "alternate" },
+            dbContext => dbContext.IdentityAlternateNames.CountAsync(), message => message.Id == _id && message.Name == "alternate", expected: 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_identity_role_async()
+    {
+        await AddIdentityAsync();
+        await AddAsync(dbContext => dbContext.IdentityRoles.Add(new() { IdentityId = _id, RoleId = _roleId, TenantId = _tenantId }));
+
+        await RetryAsync<Events.Identity.v1.RoleRemoved, IdentityRoleRemoved>(GetIdentityHandler, new() { RoleId = _roleId },
+            dbContext => dbContext.IdentityRoles.CountAsync(), message => message.IdentityId == _id && message.RoleId == _roleId, expected: 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_identity_tenant_async()
+    {
+        await AddIdentityAsync();
+        await AddAsync(dbContext => dbContext.IdentityTenants.Add(new() { IdentityId = _id, TenantId = _tenantId }));
+
+        await RetryAsync<Events.Identity.v1.TenantRemoved, IdentityTenantRemoved>(GetIdentityHandler, new() { TenantId = _tenantId },
+            dbContext => dbContext.IdentityTenants.CountAsync(), message => message.IdentityId == _id && message.TenantId == _tenantId, expected: 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_tenant_async()
+    {
+        await AddAsync(dbContext => dbContext.Tenants.Add(new() { Id = _id, Name = "other", Status = 1 }));
+
+        await RetryAsync<Events.Tenant.v1.Removed, TenantRemoved>(dbContext => new TenantHandler(NullLogger<TenantHandler>.Instance, dbContext, _bus.Object), new() { Name = "other" },
+            dbContext => dbContext.Tenants.CountAsync(item => item.Id == _id), message => message.Id == _id && message.Name == "other", expected: 0);
+    }
+
+    [Test]
+    public async Task Should_be_able_to_retry_a_removed_client_async()
+    {
+        // the in-memory provider does not support the bulk deletes of the first attempt, so it starts with the row already removed
+        await RetryAsync<Events.Client.v1.Removed, ClientRemoved>(dbContext => new ClientHandler(NullLogger<ClientHandler>.Instance, dbContext, _bus.Object), new() { ClientId = "client" },
+            dbContext => dbContext.Clients.CountAsync(), message => message.Id == _id && message.ClientId == "client", expected: 0);
+    }
+
+    [Test]
+    public void Should_be_able_to_keep_the_name_in_a_removal()
+    {
+        var identity = new Identity();
+        var role = new Role();
+        var tenant = new Tenant();
+        var client = new Client();
+
+        identity.Register("before", string.Empty, [], "fixture", true);
+        identity.SetName("identity");
+        role.Register(_tenantId, "before");
+        role.SetName("role");
+        tenant.Register("tenant", (int)TenantStatus.Active);
+        client.Register("client", "Client", ClientType.Public, ClientApplicationType.Web, ClientConsentType.Implicit);
+
+        Assert.That(identity.Remove().Name, Is.EqualTo("identity"));
+        Assert.That(role.Remove().Name, Is.EqualTo("role"));
+        Assert.That(tenant.Remove().Name, Is.EqualTo("tenant"));
+        Assert.That(client.Remove().ClientId, Is.EqualTo("client"));
+    }
+
+    private async Task AddAsync(Action<AccessDbContext> add)
+    {
+        await using var dbContext = new AccessDbContext(_dbContextOptions);
+
+        add(dbContext);
+
+        await dbContext.SaveChangesAsync();
+    }
+
     private async Task AddIdentityAsync()
     {
         await using var dbContext = new AccessDbContext(_dbContextOptions);
@@ -146,7 +248,7 @@ public class ProjectionRetryFixture
         return new(NullLogger<RoleHandler>.Instance, ExtensionsOptions.Create(new AccessOptions { SystemTenantId = _tenantId }), dbContext, new PermissionQuery(dbContext), _bus.Object);
     }
 
-    private async Task RetryAsync<TEvent, TMessage>(Func<AccessDbContext, IEventHandler<TEvent>> getHandler, TEvent @event, Func<AccessDbContext, Task<int>> count, Func<TMessage, bool> isExpected, Guid? id = null)
+    private async Task RetryAsync<TEvent, TMessage>(Func<AccessDbContext, IEventHandler<TEvent>> getHandler, TEvent @event, Func<AccessDbContext, Task<int>> count, Func<TMessage, bool> isExpected, Guid? id = null, int expected = 1)
         where TEvent : class
         where TMessage : class
     {
@@ -181,7 +283,7 @@ public class ProjectionRetryFixture
 
         await using (var dbContext = new AccessDbContext(_dbContextOptions))
         {
-            Assert.That(await count(dbContext), Is.EqualTo(1), "The row should have been saved before the message is published.");
+            Assert.That(await count(dbContext), Is.EqualTo(expected), "The row should have been saved or removed before the message is published.");
         }
 
         await using (var dbContext = new AccessDbContext(_dbContextOptions))
@@ -191,7 +293,7 @@ public class ProjectionRetryFixture
 
         await using (var dbContext = new AccessDbContext(_dbContextOptions))
         {
-            Assert.That(await count(dbContext), Is.EqualTo(1));
+            Assert.That(await count(dbContext), Is.EqualTo(expected));
         }
 
         Assert.That(published, Has.Count.EqualTo(1));

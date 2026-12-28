@@ -547,7 +547,7 @@ public partial class Client
     {
         GuardAgainstRemoved();
 
-        return On(new Removed());
+        return On(new Removed { ClientId = ClientId });
     }
 
     public PostLogoutRedirectUriRemoved RemovePostLogoutRedirectUri(string uri)

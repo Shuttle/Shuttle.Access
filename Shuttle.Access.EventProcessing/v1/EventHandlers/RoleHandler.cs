@@ -84,21 +84,20 @@ public class RoleHandler(ILogger<RoleHandler> logger, IOptions<AccessOptions> ac
 
         var model = await _accessDbContext.RolePermissions.FirstOrDefaultAsync(item => item.RoleId == context.PrimitiveEvent.Id && item.PermissionId == context.Event.PermissionId, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.RolePermissions.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.RolePermissions.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[PermissionRemoved] : id = '{PrimitiveEventId}' / permission id = '{PermissionId}'", context.PrimitiveEvent.Id, context.Event.PermissionId);
 
         await _bus.PublishAsync(new RolePermissionRemoved
         {
-            RoleId = model.RoleId,
-            PermissionId = model.PermissionId
+            RoleId = context.PrimitiveEvent.Id,
+            PermissionId = context.Event.PermissionId
         }, cancellationToken: cancellationToken);
     }
 
@@ -167,21 +166,20 @@ public class RoleHandler(ILogger<RoleHandler> logger, IOptions<AccessOptions> ac
 
         var model = await _accessDbContext.Roles.AsNoTracking().FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.Roles.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.Roles.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[Removed] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
 
         await _bus.PublishAsync(new RoleRemoved
         {
-            Id = model.Id,
-            Name = model.Name
+            Id = context.PrimitiveEvent.Id,
+            Name = model?.Name ?? context.Event.Name
         }, cancellationToken: cancellationToken);
     }
 }

@@ -587,7 +587,7 @@ public class Identity
 
     public Removed Remove()
     {
-        return On(new Removed());
+        return On(new Removed { Name = Name });
     }
 
     public RoleRemoved RemoveRole(Guid roleId)

@@ -95,7 +95,7 @@ public class Role
 
     public Removed Remove()
     {
-        return On(new Removed());
+        return On(new Removed { Name = Name });
     }
 
     public PermissionRemoved RemovePermission(Guid permissionId)

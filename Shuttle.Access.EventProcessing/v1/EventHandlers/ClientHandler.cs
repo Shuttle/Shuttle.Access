@@ -128,26 +128,27 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
 
         var model = await accessDbContext.Clients.FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            // the client's tokens and authorizations go with it, so that the client id may be registered again
+            await accessDbContext.ClientTokens.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+            await accessDbContext.ClientAuthorizations.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+            await accessDbContext.ClientApplications.Where(item => item.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+
+            accessDbContext.Clients.Remove(model);
+
+            await accessDbContext.SaveChangesAsync(cancellationToken);
         }
 
-        // the client's tokens and authorizations go with it, so that the client id may be registered again
-        await accessDbContext.ClientTokens.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
-        await accessDbContext.ClientAuthorizations.Where(item => item.Application!.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
-        await accessDbContext.ClientApplications.Where(item => item.Id == model.Id).ExecuteDeleteAsync(cancellationToken);
+        var clientId = model?.ClientId ?? context.Event.ClientId;
 
-        accessDbContext.Clients.Remove(model);
-
-        await accessDbContext.SaveChangesAsync(cancellationToken);
-
-        logger.LogDebug("[Client.Removed] : id = '{Id}' / client id = '{ClientId}'", model.Id, model.ClientId);
+        logger.LogDebug("[Client.Removed] : id = '{Id}' / client id = '{ClientId}'", context.PrimitiveEvent.Id, clientId);
 
         await bus.PublishAsync(new ClientRemoved
         {
-            Id = model.Id,
-            ClientId = model.ClientId
+            Id = context.PrimitiveEvent.Id,
+            ClientId = clientId
         }, cancellationToken: cancellationToken);
     }
 

@@ -72,21 +72,20 @@ public class TenantHandler(ILogger<TenantHandler> logger, AccessDbContext access
 
         var model = await _accessDbContext.Tenants.AsNoTracking().FirstOrDefaultAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
 
-        if (model == null)
+        // the row has already been removed when only the publishing of the message has failed, and this is a retry
+        if (model != null)
         {
-            return;
+            _accessDbContext.Tenants.Remove(model);
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.Tenants.Remove(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[Removed] : id = '{PrimitiveEventId}'", context.PrimitiveEvent.Id);
 
         await _bus.PublishAsync(new TenantRemoved
         {
-            Id = model.Id,
-            Name = model.Name
+            Id = context.PrimitiveEvent.Id,
+            Name = model?.Name ?? context.Event.Name
         }, cancellationToken: cancellationToken);
     }
 }
