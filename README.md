@@ -121,6 +121,31 @@ identity.  Omitting an authentication provider (`UseBearerAuthenticationProvider
 `UseClientCredentialsAuthenticationProvider()` or `UsePasswordAuthenticationProvider()`) fails the host at startup
 rather than on the first outbound call.
 
+`UseBearerAuthenticationProvider()` invokes `GetBearerAuthenticationContextAsync` for each request, which may be slow when
+the token comes from elsewhere.  Return when the token expires, and it is reused until `RenewToleranceTimeSpan` before
+then:
+
+```c#
+var credential = new DefaultAzureCredential();
+
+builder.Services
+    .AddAccessClient(options =>
+    {
+        options.BaseAddress = "https://access.example.com";
+    })
+    .UseBearerAuthenticationProvider(options =>
+    {
+        options.GetBearerAuthenticationContextAsync = async (_, _) =>
+        {
+            var token = await credential.GetTokenAsync(new(["https://management.azure.com/.default"]), CancellationToken.None);
+
+            return new(token.Token, token.ExpiresOn);
+        };
+    });
+```
+
+Leave the expiry out when the token depends on the request, since a reused token is sent with every request.
+
 When the [authorization server](#authorization-server) is enabled, an application can authenticate as a registered
 confidential client with the `client_credentials` grant instead of an identity name and password; the token is cached
 and renewed before it expires:
@@ -760,7 +785,7 @@ Outside development exactly one of `KeyVaultKeyIdentifier` and `Certificate` is 
 | Property | Default | Description |
 | --- | --- | --- |
 | `BaseAddress` | *(empty)* | Address of the `Shuttle.Access.WebApi` deployment to call |
-| `RenewToleranceTimeSpan` | `00:05:00` | Window before session expiry within which the client renews it |
+| `RenewToleranceTimeSpan` | `00:05:00` | Window before the session or token expires within which the client renews it |
 
 #### `Shuttle:Access:Client:PasswordAuthenticationInterceptor`
 
