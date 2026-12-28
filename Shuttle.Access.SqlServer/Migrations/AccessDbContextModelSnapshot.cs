@@ -778,6 +778,75 @@ namespace Shuttle.Access.Data.Migrations
                     b.ToTable("TenantAccessGrant", "access");
                 });
 
+            modelBuilder.Entity("Shuttle.Access.SqlServer.Models.TenantAccessLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AccessedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Application")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.PrimitiveCollection<string>("FilterNames")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("IdentityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IdentityName")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<bool>("IsWrite")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RecordCount")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.PrimitiveCollection<string>("RecordIds")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Scope")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("TenantAccessGrantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TicketReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "AccessedAt" }, "IX_TenantAccessLog_AccessedAt");
+
+                    b.HasIndex(new[] { "TenantAccessGrantId", "AccessedAt" }, "IX_TenantAccessLog_TenantAccessGrantId_AccessedAt");
+
+                    b.HasIndex(new[] { "TenantId", "AccessedAt" }, "IX_TenantAccessLog_TenantId_AccessedAt");
+
+                    b.ToTable("TenantAccessLog", "access");
+                });
+
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.TenantAccessScope", b =>
                 {
                     b.Property<string>("Name")

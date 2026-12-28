@@ -38,6 +38,8 @@ public static class AccessBuilderExtensions
             services.AddScoped<IRoleQuery, RoleQuery>();
             services.AddScoped<ISessionQuery, SessionQuery>();
             services.AddScoped<ITenantAccessGrantQuery, TenantAccessGrantQuery>();
+            services.AddScoped<ITenantAccessLogQuery, TenantAccessLogQuery>();
+            services.AddScoped<ITenantAccessLogRepository, TenantAccessLogRepository>();
             services.AddScoped<ITenantAccessScopeQuery, TenantAccessScopeQuery>();
             services.AddScoped<ITenantQuery, TenantQuery>();
 

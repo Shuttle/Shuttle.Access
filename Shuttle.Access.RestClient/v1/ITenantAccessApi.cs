@@ -11,8 +11,21 @@ public interface ITenantAccessApi
     [Post("/v1/tenant-access-grants/{id}/activate")]
     Task<IApiResponse> ActivateAsync(Guid id, WebApi.Contracts.v1.TenantAccessGrantDecision message, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    ///     Adds the identifiers of the records that were returned or changed to the access log, before the response is sent.
+    /// </summary>
+    [Post("/v1/tenant-access/{logId}/records")]
+    Task<IApiResponse> AddRecordsAsync(Guid logId, WebApi.Contracts.v1.AddTenantAccessRecords message, CancellationToken cancellationToken = default);
+
     [Post("/v1/tenant-access-grants/{id}/approve")]
     Task<IApiResponse> ApproveAsync(Guid id, WebApi.Contracts.v1.ApproveTenantAccess message, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Decides whether the data of a tenant may be accessed.  The access may only take place when the response is successful
+    ///     and `IsAllowed` is <c>true</c>.
+    /// </summary>
+    [Post("/v1/tenant-access/authorize")]
+    Task<IApiResponse<WebApi.Contracts.v1.TenantAccessDecision>> AuthorizeAsync(WebApi.Contracts.v1.AuthorizeTenantAccess message, CancellationToken cancellationToken = default);
 
     [Post("/v1/tenant-access-grants/{id}/decline")]
     Task<IApiResponse> DeclineAsync(Guid id, WebApi.Contracts.v1.TenantAccessGrantDecision message, CancellationToken cancellationToken = default);
@@ -46,4 +59,7 @@ public interface ITenantAccessApi
 
     [Post("/v1/tenant-access-grants/search")]
     Task<IApiResponse<List<WebApi.Contracts.v1.TenantAccessGrant>>> SearchAsync(WebApi.Contracts.v1.TenantAccessGrant.Specification specification, CancellationToken cancellationToken = default);
+
+    [Post("/v1/tenant-access-log/search")]
+    Task<IApiResponse<List<WebApi.Contracts.v1.TenantAccessLog>>> SearchLogAsync(WebApi.Contracts.v1.TenantAccessLog.Specification specification, CancellationToken cancellationToken = default);
 }

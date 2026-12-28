@@ -140,7 +140,7 @@ public static class TenantAccessEndpoints
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new GrantTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+        return await SendAsync(mediator, new GrantTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
     }
 
     private static async Task<IResult> PostActivate(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
@@ -162,7 +162,7 @@ public static class TenantAccessEndpoints
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new RequestEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), (EmergencyAccessCategory)message.Category, message.LegalBasis, message.LegalBasisConfirmedBy, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+        return await SendAsync(mediator, new RequestEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), (EmergencyAccessCategory)message.Category, message.LegalBasis, message.LegalBasisConfirmedBy, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
     }
 
     private static async Task<IResult> PostReleaseNotification(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
@@ -174,7 +174,7 @@ public static class TenantAccessEndpoints
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new RequestTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+        return await SendAsync(mediator, new RequestTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
     }
 
     private static async Task<IResult> PostReview(Guid id, [FromBody] Contracts.v1.ReviewEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
@@ -248,13 +248,13 @@ public static class TenantAccessEndpoints
         return Results.Ok((await tenantAccessGrantQuery.SearchAsync(search, cancellationToken)).Select(Map).ToList());
     }
 
-    private static async Task<IResult> SendAsync(IMediator mediator, object message, CancellationToken cancellationToken, Guid? createdId = null)
+    internal static async Task<IResult> SendAsync(IMediator mediator, object message, CancellationToken cancellationToken, Func<object>? getContent = null)
     {
         try
         {
             await mediator.SendAsync(message, cancellationToken);
 
-            return createdId.HasValue ? Results.Ok(new Contracts.v1.TenantAccessGrantIdentifier { Id = createdId.Value }) : Results.Ok();
+            return getContent != null ? Results.Ok(getContent()) : Results.Ok();
         }
         catch (ArgumentException ex)
         {
@@ -274,9 +274,11 @@ public static class TenantAccessEndpoints
         }
     }
 
-    // Someone who may view the grants sees those of every application, and an application only its own.
-    private static bool TryRestrict(Query.TenantAccessGrant.Specification specification, ISessionContext sessionContext, AccessOptions accessOptions)
+    // Someone who may view the grants and the log sees those of every application, and an application only its own.
+    internal static bool TryGetApplicationIdentityId(ISessionContext sessionContext, AccessOptions accessOptions, out Guid? applicationIdentityId)
     {
+        applicationIdentityId = null;
+
         if (HasSystemPermission(sessionContext, accessOptions, AccessPermissions.TenantAccessGrants.View))
         {
             return true;
@@ -287,7 +289,22 @@ public static class TenantAccessEndpoints
             return false;
         }
 
-        specification.WithApplicationIdentityId(sessionContext.Session.IdentityId);
+        applicationIdentityId = sessionContext.Session.IdentityId;
+
+        return true;
+    }
+
+    private static bool TryRestrict(Query.TenantAccessGrant.Specification specification, ISessionContext sessionContext, AccessOptions accessOptions)
+    {
+        if (!TryGetApplicationIdentityId(sessionContext, accessOptions, out var applicationIdentityId))
+        {
+            return false;
+        }
+
+        if (applicationIdentityId.HasValue)
+        {
+            specification.WithApplicationIdentityId(applicationIdentityId.Value);
+        }
 
         return true;
     }

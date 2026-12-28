@@ -10,7 +10,7 @@ namespace Shuttle.Access.Application;
 ///     Changes a tenant access grant.  These are written to the grant's event stream directly, whatever the consistency mode:
 ///     whoever gives or revokes access has to know whether that succeeded.
 /// </summary>
-public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions, IEventStore eventStore, IIdentityQuery identityQuery, ITenantQuery tenantQuery, ITenantAccessScopeQuery tenantAccessScopeQuery, TimeProvider? timeProvider = null) :
+public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions, IEventStore eventStore, IIdentityQuery identityQuery, ITenantQuery tenantQuery, ITenantAccessScopeQuery tenantAccessScopeQuery, ITenantAccessLogQuery tenantAccessLogQuery, TimeProvider? timeProvider = null) :
     IParticipant<GrantTenantAccess>,
     IParticipant<RequestTenantAccess>,
     IParticipant<RequestEmergencyTenantAccess>,
@@ -27,7 +27,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
 
     public async Task HandleAsync(GrantTenantAccess message, CancellationToken cancellationToken = default)
     {
-        var person = await GetPersonAsync(Guard.AgainstNull(message), cancellationToken);
+        var person = await identityQuery.GetTenantAccessPersonAsync(Guard.AgainstNull(message).IdentityId, cancellationToken);
 
         GuardAgainstOutsideTenant(person, message.TenantId);
 
@@ -36,7 +36,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
 
     public async Task HandleAsync(RequestTenantAccess message, CancellationToken cancellationToken = default)
     {
-        var person = await GetPersonAsync(Guard.AgainstNull(message), cancellationToken);
+        var person = await identityQuery.GetTenantAccessPersonAsync(Guard.AgainstNull(message).IdentityId, cancellationToken);
 
         GuardAgainstOutsideSystemTenant(person);
 
@@ -45,7 +45,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
 
     public async Task HandleAsync(RequestEmergencyTenantAccess message, CancellationToken cancellationToken = default)
     {
-        var person = await GetPersonAsync(Guard.AgainstNull(message), cancellationToken);
+        var person = await identityQuery.GetTenantAccessPersonAsync(Guard.AgainstNull(message).IdentityId, cancellationToken);
 
         GuardAgainstOutsideSystemTenant(person);
 
@@ -74,9 +74,19 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
 
     public async Task HandleAsync(ReviewEmergencyTenantAccess message, CancellationToken cancellationToken = default)
     {
+        Guard.AgainstNull(message);
+
+        // the access is available to everyone in the system tenant while it is active
+        var hasUsedAccess = message.Id != Guid.Empty && message.IdentityId != Guid.Empty && await tenantAccessLogQuery.CountAsync(new Query.TenantAccessLog.Specification().WithTenantAccessGrantId(message.Id).WithIdentityId(message.IdentityId).IncludeInternal(), cancellationToken) > 0;
+
         await ChangeAsync(message, (grant, now, person) =>
         {
             GuardAgainstOutsideSystemTenant(person);
+
+            if (hasUsedAccess)
+            {
+                throw new DomainException("Emergency access has to be reviewed by someone who has not used it.");
+            }
 
             return grant.Review(message.Outcome, message.Notes, now, person.Actor);
         }, cancellationToken);
@@ -173,9 +183,9 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
         await eventStore.SaveAsync(stream, builder => builder.Audit(message), cancellationToken);
     }
 
-    private async Task ChangeAsync(TenantAccessGrantMessage message, Func<TenantAccessGrant, DateTimeOffset, Person, object?> change, CancellationToken cancellationToken)
+    private async Task ChangeAsync(TenantAccessGrantMessage message, Func<TenantAccessGrant, DateTimeOffset, TenantAccessPerson, object?> change, CancellationToken cancellationToken)
     {
-        var person = await GetPersonAsync(Guard.AgainstNull(message), cancellationToken);
+        var person = await identityQuery.GetTenantAccessPersonAsync(Guard.AgainstNull(message).IdentityId, cancellationToken);
         var (stream, grant) = await LoadAsync(message.Id, message.ApplicationIdentityId, cancellationToken);
         var @event = change(grant, _timeProvider.GetUtcNow(), person);
 
@@ -204,7 +214,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
         stream.Apply(grant);
 
         // an application does not get to know about the grants of another
-        if (applicationIdentityId.HasValue && await tenantAccessScopeQuery.CountAsync(new Query.TenantAccessScope.Specification().WithApplication(grant.Application).WithIdentityId(applicationIdentityId.Value), cancellationToken) == 0)
+        if (applicationIdentityId.HasValue && !await tenantAccessScopeQuery.OwnsApplicationAsync(applicationIdentityId.Value, grant.Application, cancellationToken))
         {
             throw new TenantAccessNotFoundException(id);
         }
@@ -212,19 +222,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
         return (stream, grant);
     }
 
-    private async Task<Person> GetPersonAsync(TenantAccessGrantMessage message, CancellationToken cancellationToken)
-    {
-        var identity = message.IdentityId == Guid.Empty
-            ? null
-            : (await identityQuery.SearchAsync(new Query.Identity.Specification().AddId(message.IdentityId).IncludeTenants().IncludeRoles(), cancellationToken)).SingleOrDefault();
-
-        // a role in a tenant gives as much access as belonging to it does
-        return identity != null
-            ? new(new(identity.Id, identity.Name), identity.Tenants.Select(item => item.Id).Union(identity.Roles.Select(item => item.TenantId)).ToHashSet())
-            : throw new TenantAccessRefusedException("The identity on whose behalf the application is acting is not known.");
-    }
-
-    private void GuardAgainstOutsideSystemTenant(Person person)
+    private void GuardAgainstOutsideSystemTenant(TenantAccessPerson person)
     {
         if (!person.BelongsTo(_accessOptions.SystemTenantId))
         {
@@ -233,7 +231,7 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
     }
 
     // Whoever could use the access may not be the one to give it.
-    private void GuardAgainstOutsideTenant(Person person, Guid tenantId)
+    private void GuardAgainstOutsideTenant(TenantAccessPerson person, Guid tenantId)
     {
         if (person.BelongsTo(_accessOptions.SystemTenantId))
         {
@@ -243,14 +241,6 @@ public class TenantAccessGrantParticipant(IOptions<AccessOptions> accessOptions,
         if (!person.BelongsTo(tenantId))
         {
             throw new TenantAccessRefusedException("Access can only be decided on by someone who belongs to the tenant.");
-        }
-    }
-
-    private record Person(TenantAccessActor Actor, IReadOnlySet<Guid> TenantIds)
-    {
-        public bool BelongsTo(Guid tenantId)
-        {
-            return TenantIds.Contains(tenantId);
         }
     }
 }

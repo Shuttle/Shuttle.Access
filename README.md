@@ -460,8 +460,8 @@ registered, with their redirect URIs, when the application is configured, if the
 ## Tenant access grants
 
 A tenant access grant gives people who belong to the system tenant, e.g. support, access to the data of one tenant in one
-application, for a specific ticket and for a limited time.  Shuttle.Access keeps the grants and the rules for them;
-**it does not decide on access to the data yet**, so an application still has to check for an active grant itself.
+application, for a specific ticket and for a limited time.  Shuttle.Access keeps the grants, decides on access and keeps the
+access log.  The application holds the data, so it has to [ask for a decision](#deciding-on-access) before each access.
 
 An application registers the areas to which access can be given as scopes, e.g. `broadsheet://employees`, each time that it
 starts.  The part before `://` is the application, and it belongs to the identity that registers it first.  No other
@@ -488,7 +488,8 @@ An application calls the endpoints as itself, with `IAccessClient.TenantAccess`,
 
 - whoever gives, approves or declines access belongs to the tenant and **not** to the system tenant;
 - whoever requests access, or decides on an emergency, belongs to the system tenant;
-- an emergency is not approved by its requester, nor reviewed by its requester or approver.
+- an emergency is not approved by its requester, nor reviewed by its requester or approver, or by anyone who has used the
+  access according to the access log.
 
 Someone belongs to a tenant when they have been added to it or have a role in it.  Whether that person is an
 *administrator* of the tenant is for the application to check: Shuttle.Access trusts it for that, so `delegate` should only
@@ -504,6 +505,52 @@ Changes are always written directly by the web API, whatever the [consistency](#
 whether they succeeded.  With eventual consistency a search may still return the previous state.  `TenantAccessRequested`,
 `TenantAccessGranted`, `TenantAccessDeclined`, `TenantAccessRevoked`, `TenantAccessReviewed` and
 `TenantAccessNotificationReleased` are published; when `IsVisibleToTenant` is `false` the tenant may not be told.
+
+### Deciding on access
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /v1/tenant-access/authorize` | `delegate` | Decides on access, and adds the decision to the access log |
+| `POST /v1/tenant-access/{logId}/records` | `delegate` | Adds the identifiers of the records that were returned or changed |
+| `POST /v1/tenant-access-log/search` | `view` or `delegate` | Returns the access log; with only `delegate`, that of the application itself |
+
+```csharp
+var response = await accessClient.TenantAccess.AuthorizeAsync(new()
+{
+    IdentityId = identityId, // the person, not the application
+    TenantId = tenantId,
+    Application = "broadsheet",
+    Scope = "broadsheet://employees",
+    Access = 1, // read
+    Operation = "POST /employees/search",
+    FilterNames = ["Name"]
+});
+
+// also refused when Shuttle.Access is not available
+if (response is not { IsSuccessful: true, Content.IsAllowed: true })
+{
+    // refuse the request
+}
+```
+
+A denial is a successful response with `IsAllowed` set to `false`.  Access is allowed when the person belongs to the system
+tenant and there is an active grant for the tenant and the scope, which has to allow writing when `Access` is `2`.  What the
+tenant has given is used before an emergency.  A decision should not be cached, since revoking a grant would then only take
+effect later.
+
+- The search for a grant uses the read model, but the events of the grant decide.  A projection that failed or is behind can
+  therefore not extend access, though it can delay a new grant.
+- `IsGrantRequired = false` only logs the access, for data that the application does not regard as that of the tenant.
+- `IsLogOnly = true` allows what would have been denied and logs it as `AllowedWithoutGrant`, to introduce grants gradually.
+- `Access = 3` is for what is never available, whatever has been granted.
+- There is no decision when the log cannot be written.
+
+The log has no endpoint to change or delete an entry, and the records can only be added to it once.  It is shown to the
+tenant, so it contains the names of filters and the identifiers of records, but never their values, names or content.
+Entries for an emergency that the tenant may not be told about are left out unless `ShouldIncludeInternal` is set.  Entries
+are not removed automatically.
+
+### Upgrading
 
 The new projection first has to catch up with the existing events when an existing deployment is upgraded.  The web API only
 registers missing permissions when it starts and every projection is up to date, so it has to be started a second time

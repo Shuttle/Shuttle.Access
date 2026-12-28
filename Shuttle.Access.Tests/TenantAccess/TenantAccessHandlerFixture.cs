@@ -169,11 +169,14 @@ public class TenantAccessHandlerFixture
             .Options);
 
         var grants = new Query.TenantAccessGrant.Specification().AddId(Guid.NewGuid()).ExcludeId(Guid.NewGuid()).WithTenantId(_tenantId).WithApplication("sample").WithApplicationIdentityId(Guid.NewGuid()).WithMaximumRows(1);
+        var log = new Query.TenantAccessLog.Specification().AddId(Guid.NewGuid()).ExcludeId(Guid.NewGuid()).WithTenantId(_tenantId).WithApplication("sample").WithApplicationIdentityId(Guid.NewGuid()).WithTenantAccessGrantId(Guid.NewGuid()).WithIdentityId(Guid.NewGuid()).WithOutcome(TenantAccessOutcome.Denied).WithAccessedAtFromInclusive(Now).WithAccessedAtToExclusive(Now.AddDays(1)).WithPage(2, 10);
         var scopes = new Query.TenantAccessScope.Specification().AddNames([Employees]).WithApplication("sample").WithIdentityId(Guid.NewGuid());
 
         Assert.That(async () => await new TenantAccessGrantQuery(dbContext).SearchAsync(grants), Throws.TypeOf<OpeningException>());
         Assert.That(async () => await new TenantAccessGrantQuery(dbContext).CountAsync(grants.WithOutstanding()), Throws.TypeOf<OpeningException>());
         Assert.That(async () => await new TenantAccessScopeQuery(dbContext).SearchAsync(scopes), Throws.TypeOf<OpeningException>());
+        Assert.That(async () => await new TenantAccessLogQuery(dbContext).SearchAsync(log), Throws.TypeOf<OpeningException>());
+        Assert.That(async () => await new TenantAccessLogQuery(dbContext).CountAsync(log), Throws.TypeOf<OpeningException>());
     }
 
     private class OpeningException : Exception;

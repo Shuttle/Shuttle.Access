@@ -237,6 +237,11 @@ public class TenantAccessGrant
         });
     }
 
+    public bool IsAccessAllowed(Guid tenantId, string scope, bool isWrite, DateTimeOffset now)
+    {
+        return TenantId == tenantId && GetStatus(now) == TenantAccessGrantStatus.Active && Scopes.Contains(scope, StringComparer.Ordinal) && (IsWriteAllowed || !isWrite);
+    }
+
     public TenantAccessGrantStatus GetStatus(DateTimeOffset now)
     {
         return GetStatus(now, LapsesAt, ExpiresAt, DeclinedAt, RevokedAt);

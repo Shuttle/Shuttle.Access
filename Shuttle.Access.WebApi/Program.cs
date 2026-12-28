@@ -330,6 +330,7 @@ public class Program
             .MapSessionEndpoints(versionSet)
             .MapStatisticEndpoints(versionSet)
             .MapTenantAccessEndpoints(versionSet)
+            .MapTenantAccessLogEndpoints(versionSet)
             .MapTenantEndpoints(versionSet);
 
         await app.RunAsync();
