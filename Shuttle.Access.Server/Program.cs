@@ -11,7 +11,6 @@ using Shuttle.Access.EventProcessing.v1.EventHandlers;
 using Shuttle.Access.Hosting;
 using Shuttle.Access.SqlServer;
 using Shuttle.Hopper;
-using Shuttle.Hopper.SqlServer.Subscription;
 using Shuttle.Mediator;
 using Shuttle.Middleware;
 using Shuttle.Recall;
@@ -90,11 +89,7 @@ internal class Program
                     .Services
                     .AddHopper(options => configuration.GetSection(HopperOptions.SectionName).Bind(options))
                     .UseConfiguredTransports(configuration)
-                    .UseSqlServerSubscription(options =>
-                    {
-                        options.ConnectionString = accessConnectionString;
-                        options.Schema = "access";
-                    })
+                    .UseAccessSubscription(accessConnectionString)
                     .AddMessageHandlersFrom(typeof(Program).Assembly)
                     .Services
                     .AddRecall(options =>

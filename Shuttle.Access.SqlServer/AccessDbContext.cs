@@ -17,6 +17,7 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
 
+    public DbSet<Models.EventSubscription> EventSubscriptions { get; set; } = null!;
     public DbSet<Models.Identity> Identities { get; set; } = null!;
     public DbSet<Models.OAuthGrant> OAuthGrants { get; set; } = null!;
     public DbSet<Models.IdentityAlternateName> IdentityAlternateNames { get; set; } = null!;

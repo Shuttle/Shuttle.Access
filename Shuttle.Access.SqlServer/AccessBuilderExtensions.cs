@@ -33,6 +33,8 @@ public static class AccessBuilderExtensions
 
             services.AddScoped<IAuthenticationService, AuthenticationService>();
             services.AddScoped<IClientQuery, ClientQuery>();
+            services.AddScoped<IEventSubscriptionQuery, EventSubscriptionQuery>();
+            services.AddScoped<IEventSubscriptionRepository, EventSubscriptionRepository>();
             services.AddScoped<IIdentityQuery, IdentityQuery>();
             services.AddScoped<IPermissionQuery, PermissionQuery>();
             services.AddScoped<IRoleQuery, RoleQuery>();

@@ -48,6 +48,17 @@ public static class AccessPermissions
         public const string View = "access://sessions/view";
     }
 
+    public static class Subscriptions
+    {
+        public const string Manage = "access://subscriptions/manage";
+
+        /// <summary>
+        ///     For a trusted application that has the events of Shuttle.Access sent to its own inbox.
+        /// </summary>
+        public const string Register = "access://subscriptions/register";
+        public const string View = "access://subscriptions/view";
+    }
+
     public static class TenantAccessGrants
     {
         /// <summary>

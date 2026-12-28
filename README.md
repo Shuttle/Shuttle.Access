@@ -1,4 +1,4 @@
-﻿# Shuttle.Access
+# Shuttle.Access
 
 An Identity and Access Management (IAM) platform providing fine-grained permissions in a session-based, multi-tenant
 environment.  Identities may sign in using an identity name and password, or through a generic OAuth mechanism.
@@ -505,6 +505,7 @@ Changes are always written directly by the web API, whatever the [consistency](#
 whether they succeeded.  With eventual consistency a search may still return the previous state.  `TenantAccessRequested`,
 `TenantAccessGranted`, `TenantAccessDeclined`, `TenantAccessRevoked`, `TenantAccessReviewed` and
 `TenantAccessNotificationReleased` are published; when `IsVisibleToTenant` is `false` the tenant may not be told.
+An application can [subscribe](#subscribing-to-events) to them.
 
 ### Deciding on access
 
@@ -557,6 +558,55 @@ permissions are registered when the web API starts and every projection is up to
 every 5 seconds in the background, while the web API already handles requests, so the new permissions may only be available
 some time after the first start.  This needs something that processes the projections: the web API itself
 (`Shuttle:Recall:EventProcessing:AutoStart`, which is `true` in its `appsettings.json`) or `Shuttle.Access.Server`.
+
+## Subscribing to events
+
+An application can have events of Shuttle.Access sent to its own inbox without access to the database of Shuttle.Access.  It
+registers its inbox with the web API, so its own subscription store remains available for its own events.
+
+```csharp
+var response = await accessClient.Subscriptions.RegisterAsync(new()
+{
+    InboxWorkTransportUri = "rabbitmq://./broadsheet-work",
+    MessageTypes = [typeof(TenantAccessRevoked).FullName!] // from `Shuttle.Access.Messages`
+});
+```
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /v1/subscriptions` | `register` | Adds subscriptions; may be repeated, e.g. each time that the application starts |
+| `POST /v1/subscriptions/search` | `view` or `register` | Returns subscriptions; with only `register`, those of the identity itself |
+| `DELETE /v1/subscriptions/{id}` | `manage` or `register` | Removes a subscription; with only `register`, one of the identity itself |
+
+The permissions are `access://subscriptions/view`, `/manage` and `/register`, and always apply to the system tenant.
+
+- Only these events are available: `AllSessionsDeleted`, `SessionDeleted`, `SessionRefreshed`, `TenantAccessDeclined`,
+  `TenantAccessGranted`, `TenantAccessNotificationReleased`, `TenantAccessRequested`, `TenantAccessReviewed` and
+  `TenantAccessRevoked`, all in `Shuttle.Access.Messages.v1`.  An event is sent for every application and tenant, so the
+  subscriber has to ignore what is not meant for it.
+- Shuttle.Access sends with its own credentials.  The address therefore has to use the scheme and name of a transport that
+  is configured for Shuttle.Access, and may not be one of its own queues.  With eventual consistency the server publishes some
+  of the events, so it needs the same transports as the web API.
+- The inbox has to exist.  That is not checked, so register once the bus of the application has been started.
+- An inbox belongs to the identity that registers it first; another identity receives `409 Conflict`.
+- Nothing is sent anymore once the identity has been removed.  Withdrawing the permission only prevents new subscriptions, so
+  existing ones have to be removed as well.
+- Stopping an application does not end its subscriptions: the messages wait in its inbox until they are removed.
+
+Without an outbox, an inbox to which nothing can be sent also stops the subscribers after it, and the processing of the event.
+Configure one for the web API, and for the server when it processes the events, so that each message is delivered separately.
+One that cannot be delivered is retried immediately, up to `MaximumFailureCount`, and then moved to the error queue:
+
+```json
+"Shuttle": {
+  "Hopper": {
+    "Outbox": {
+      "WorkTransportUri": "rabbitmq://./access-webapi-outbox-work",
+      "ErrorTransportUri": "rabbitmq://./shuttle-error"
+    }
+  }
+}
+```
 
 ## Authorization server
 

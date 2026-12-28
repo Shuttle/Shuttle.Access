@@ -1,8 +1,11 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shuttle.Contract;
 using Shuttle.Hopper;
 using Shuttle.Hopper.AzureStorageQueues;
 using Shuttle.Hopper.RabbitMQ;
+using Shuttle.Hopper.SqlServer.Subscription;
 
 namespace Shuttle.Access.Hosting;
 
@@ -10,6 +13,28 @@ public static class HopperBuilderExtensions
 {
     extension(HopperBuilder hopperBuilder)
     {
+        /// <summary>
+        ///     Publishes to the subscriptions of Shuttle.Access itself, as well as to those that other applications have
+        ///     registered with the web API.  Everything that publishes has to use this.
+        /// </summary>
+        public HopperBuilder UseAccessSubscription(string connectionString)
+        {
+            Guard.AgainstNull(hopperBuilder);
+
+            hopperBuilder.UseSqlServerSubscription(options =>
+            {
+                options.ConnectionString = connectionString;
+                options.Schema = "access";
+            });
+
+            hopperBuilder.Services.TryAddSingleton<SubscriptionQuery>();
+            hopperBuilder.Services.RemoveAll<ISubscriptionQuery>();
+            hopperBuilder.Services.AddSingleton<ISubscriptionQuery>(serviceProvider =>
+                new AccessSubscriptionQuery(serviceProvider.GetRequiredService<SubscriptionQuery>(), serviceProvider.GetRequiredService<IServiceScopeFactory>()));
+
+            return hopperBuilder;
+        }
+
         /// <summary>
         ///     Registers each transport whose configuration section is present. The transport used for a given queue is
         ///     selected by the scheme of its URI (`azuresq://`, `rabbitmq://`), and the URI host selects the named options
@@ -48,6 +73,8 @@ public static class HopperBuilderExtensions
             {
                 foreach (var transport in transports)
                 {
+                    hopperBuilder.Services.AddSingleton(new ConfiguredTransport("azuresq", transport.Key));
+
                     builder.Configure(transport.Key, options =>
                     {
                         transport.Bind(options);
@@ -76,6 +103,8 @@ public static class HopperBuilderExtensions
             {
                 foreach (var transport in transports)
                 {
+                    hopperBuilder.Services.AddSingleton(new ConfiguredTransport("rabbitmq", transport.Key));
+
                     builder.Configure(transport.Key, options => transport.Bind(options));
                 }
             });

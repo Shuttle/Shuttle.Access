@@ -320,6 +320,35 @@ namespace Shuttle.Access.Data.Migrations
                     b.ToTable("Client", "access");
                 });
 
+            modelBuilder.Entity("Shuttle.Access.SqlServer.Models.EventSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("IdentityId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("InboxWorkTransportUri")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("MessageType")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<DateTimeOffset>("RegisteredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex(new[] { "MessageType", "InboxWorkTransportUri" }, "UX_EventSubscription_MessageType_InboxWorkTransportUri")
+                        .IsUnique();
+
+                    b.ToTable("EventSubscription", "access");
+                });
+
             modelBuilder.Entity("Shuttle.Access.SqlServer.Models.Identity", b =>
                 {
                     b.Property<Guid>("Id")

@@ -14,7 +14,6 @@ using Shuttle.Access.Hosting;
 using Shuttle.Access.Messages.v1;
 using Shuttle.Access.SqlServer;
 using Shuttle.Hopper;
-using Shuttle.Hopper.SqlServer.Subscription;
 using Shuttle.Mediator;
 using Shuttle.Middleware;
 using Shuttle.Reflection;
@@ -170,6 +169,7 @@ public class Program
             .AddOptions<AccessAuthenticationOptions>().Bind(configuration.GetSection(AccessAuthenticationOptions.SectionName)).ValidateOnStart()
             .Services
             .AddScoped<MessageDispatcher>()
+            .AddSingleton<IEventSubscriptionPolicy, EventSubscriptionPolicy>()
             .AddScoped<IOAuthSignInService, OAuthSignInService>()
             .AddSingleton<IAuthenticatorEnrolmentService, AuthenticatorEnrolmentService>()
             .AddSingleton<IPendingSignInService, PendingSignInService>()
@@ -206,11 +206,7 @@ public class Program
             })
             .UseConfiguredTransports(configuration)
             .AddMessageHandlersFrom(typeof(Program).Assembly)
-            .UseSqlServerSubscription(sqlServerSubscriptionOptions =>
-            {
-                sqlServerSubscriptionOptions.ConnectionString = accessConnectionString;
-                sqlServerSubscriptionOptions.Schema = "access";
-            })
+            .UseAccessSubscription(accessConnectionString)
             .AddSubscription<IdentityRoleAdded>()
             .AddSubscription<IdentityRoleRemoved>()
             .AddSubscription<RolePermissionAdded>()
@@ -329,6 +325,7 @@ public class Program
             .MapServerEndpoints(versionSet)
             .MapSessionEndpoints(versionSet)
             .MapStatisticEndpoints(versionSet)
+            .MapSubscriptionEndpoints(versionSet)
             .MapTenantAccessEndpoints(versionSet)
             .MapTenantAccessLogEndpoints(versionSet)
             .MapTenantEndpoints(versionSet);
