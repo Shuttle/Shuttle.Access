@@ -9,18 +9,21 @@ packages that secure *your* endpoints against it.
 ## Packages
 
 The two client packages have a clean split of responsibility and neither references the other.  Pick whichever
-matches what you are doing; a web API that does both takes both.
+matches what you are doing; a web API that does both takes both.  `Shuttle.Access.TenantAccess` builds on the two, for an
+application whose support staff may only use the data of a tenant with its permission.
 
 | Package | Direction | Purpose |
 | --- | --- | --- |
 | `Shuttle.Access.AspNetCore` | **inbound** | Secures *your* endpoints against the caller's credential — authentication handler, authorization middleware, and the `RequirePermission` / `RequireSession` requirements. |
 | `Shuttle.Access.RestClient` | **outbound** | Calls the Shuttle.Access web API as *your own* identity via `IAccessClient`.  Depends on nothing but the contracts, so it works from a console application. |
+| `Shuttle.Access.TenantAccess` | both | Requires a [tenant access grant](#requiring-grants-in-a-web-api) before a session in the system tenant may use the data of another tenant in *your* web API. |
 | `Shuttle.Access.WebApi.Contracts` | — | Request/response contracts for the web API. |
 | `Shuttle.Access.Messages` | — | Messages published/consumed by the Shuttle.Access server. |
 
 ```shell
 dotnet add package Shuttle.Access.AspNetCore   # to secure your endpoints
 dotnet add package Shuttle.Access.RestClient   # to call Shuttle.Access as yourself
+dotnet add package Shuttle.Access.TenantAccess # to require tenant access grants
 ```
 
 ## Securing an endpoint
@@ -550,6 +553,80 @@ The log has no endpoint to change or delete an entry, and the records can only b
 tenant, so it contains the names of filters and the identifiers of records, but never their values, names or content.
 Entries for an emergency that the tenant may not be told about are left out unless `ShouldIncludeInternal` is set.  Entries
 are not removed automatically.
+
+### Requiring grants in a web API
+
+`Shuttle.Access.TenantAccess` asks for the decision, logs the records and refuses the request, so that a web API only has to
+declare its endpoints.  It needs both `AddAccessAuthorization()`, for the session of the caller, and `AddAccessClient()`,
+with an identity of the application that has the `delegate` permission.
+
+```csharp
+services
+    .AddTenantAccess(options =>
+    {
+        options.Application = "sample";
+        options.Scopes = [new() { Name = "sample://employees", Description = "Employees", IsWriteAvailable = true }];
+
+        configuration.GetSection("Sample:TenantAccess").Bind(options); // e.g. the `Mode`
+    })
+    .UseEmergencyAccess<SampleTenantAccessAlertService>(); // optional
+
+app.MapPost("/employees/search", PostSearch)
+    .WithTags("Employees")
+    .RequireTenantAccess("sample://employees", TenantAccessType.Read);
+
+static async Task<IResult> PostSearch(ITenantAccessResolver tenantAccessResolver, IEmployeeQuery employeeQuery, Employee.Specification specification, CancellationToken cancellationToken)
+{
+    // the tenant of the session, or the requested one when the session is in the system tenant and has access
+    var tenantId = await tenantAccessResolver.ResolveTenantIdAsync(specification.TenantId, cancellationToken);
+
+    return Results.Ok(await employeeQuery.SearchAsync(tenantId, specification, cancellationToken));
+}
+```
+
+Use `ResolveTenantIdAsync` for a tenant that is requested, and `CanAccessAsync` for the tenant of a record that was found by
+its identifier.  **An endpoint that calls neither is not protected, whatever it declares**, so each application needs tests
+that its endpoints really are refused.
+
+| Declaration | Meaning for another tenant |
+| --- | --- |
+| `RequireTenantAccess(scope, access)` | A grant is required.  `TenantAccessType.Prohibited` is never available |
+| `LogTenantAccess(access, getTenantIdsAsync)` | No grant is required, but the access is logged.  `getTenantIdsAsync` is for an endpoint that does not call the resolver |
+| `ExemptFromTenantAccess()` | Neither restricted nor logged; for the grants and the access log themselves |
+| *(none)* | Prohibited, when the endpoint calls the resolver |
+
+- Only sessions in the system tenant (`AccessOptions.SystemTenantId`) are affected.  Anyone else always gets the tenant of
+  the session, without a call to Shuttle.Access.
+- The decision is made and logged before any data is read, once for each tenant and request, and is not kept for the next.
+- The identifiers of the records are logged before the response is sent.  When that fails nothing is returned, though a
+  change may have been made.
+- A missing grant is `403 Forbidden`, and `503 Service Unavailable` when Shuttle.Access gives no decision.
+  `CanAccessAsync` returns `false` for a missing grant instead.
+- The names of the filters are those properties of an argument of a type named `Specification`, or derived from one, that
+  differ from their defaults.
+- The operation is logged as `Employees.Search`: the first tag, and the name of the handler without `Post`.  `Put` becomes
+  `Update`.
+
+The scopes are registered in the background when the application starts, every 30 seconds until it succeeds.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `Application` | *(required)* | The part of the scopes before `://` |
+| `Scopes` | *(required)* | The areas to which access can be given |
+| `Mode` | `Enforced` | `LogOnly` allows access without a grant and logs it as `AllowedWithoutGrant`, **including what is prohibited** |
+| `MessageTypes` | *(none)* | The [messages](#subscribing-to-events) to subscribe to, e.g. `Shuttle.Access.Messages.v1.TenantAccessRevoked`.  These need an inbox, so `AddTenantAccess` has to be called after `AddHopper` |
+| `IgnoredFilterNames` | *(none)* | Filters that are not logged, in addition to `TenantId`, `MaximumRows` and `PageNumber` |
+| `RecordIdPropertyNames` | `Id`, `EventId` | Where the identifier of a returned record is found; the first property that exists is used |
+| `RecordTenantIdPropertyNames` | `OwnerTenantId`, `TenantId` | Where the tenant of a returned record is found |
+
+`UseGrantPolicy<T>()` decides, with an `ITenantAccessGrantPolicy`, whether a grant is required for a tenant and scope;
+otherwise it always is.  `UseResolver<T>()` replaces the `ITenantAccessResolver`, for an application with further rules.
+
+`UseEmergencyAccess<T>()` adds `ITenantAccessEmergencyService`, which requests, approves and starts emergency access.  It
+calls your `ITenantAccessAlertService` first, and nothing happens when that throws, so that no emergency starts unnoticed.
+The same service is called, once, when a review is overdue; this is checked every hour.  Everything else, e.g. giving,
+revoking and reviewing access, is available from `ITenantAccessClient`.  Its `ApproveAsync` and `ActivateAsync` do not send
+an alert, so these should not be used for an emergency.
 
 ### Upgrading
 
