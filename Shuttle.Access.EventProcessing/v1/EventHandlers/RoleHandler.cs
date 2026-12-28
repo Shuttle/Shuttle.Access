@@ -54,33 +54,27 @@ public class RoleHandler(ILogger<RoleHandler> logger, IOptions<AccessOptions> ac
             return;
         }
 
-        var model = await _accessDbContext.RolePermissions
-            .FirstOrDefaultAsync(item => item.RoleId == context.PrimitiveEvent.Id && item.PermissionId == context.Event.PermissionId, cancellationToken);
-
-        if (model != null)
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.RolePermissions.AnyAsync(item => item.RoleId == context.PrimitiveEvent.Id && item.PermissionId == context.Event.PermissionId, cancellationToken))
         {
-            return;
+            var roleModel = await _accessDbContext.Roles.FirstAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
+
+            _accessDbContext.RolePermissions.Add(new()
+            {
+                RoleId = context.PrimitiveEvent.Id,
+                PermissionId = context.Event.PermissionId,
+                TenantId = roleModel.TenantId
+            });
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        var roleModel = await _accessDbContext.Roles.FirstAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken);
-
-        model = new()
-        {
-            RoleId = context.PrimitiveEvent.Id,
-            PermissionId = context.Event.PermissionId,
-            TenantId = roleModel.TenantId
-        };
-
-        _accessDbContext.RolePermissions.Add(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[PermissionAdded] : id = '{PrimitiveEventId}' / permission id = '{PermissionId}'", context.PrimitiveEvent.Id, context.Event.PermissionId);
 
         await _bus.PublishAsync(new RolePermissionAdded
         {
-            RoleId = model.RoleId,
-            PermissionId = model.PermissionId
+            RoleId = context.PrimitiveEvent.Id,
+            PermissionId = context.Event.PermissionId
         }, cancellationToken: cancellationToken);
     }
 
@@ -118,14 +112,18 @@ public class RoleHandler(ILogger<RoleHandler> logger, IOptions<AccessOptions> ac
             return;
         }
 
-        _accessDbContext.Roles.Add(new()
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.Roles.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            Id = context.PrimitiveEvent.Id,
-            Name = context.Event.Name,
-            TenantId = _accessOptions.SystemTenantId
-        });
+            _accessDbContext.Roles.Add(new()
+            {
+                Id = context.PrimitiveEvent.Id,
+                Name = context.Event.Name,
+                TenantId = _accessOptions.SystemTenantId
+            });
 
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
 
         _logger.LogDebug("[Registered] : id = '{PrimitiveEventId}' / name = '{Name}'", context.PrimitiveEvent.Id, context.Event.Name);
 
@@ -140,14 +138,18 @@ public class RoleHandler(ILogger<RoleHandler> logger, IOptions<AccessOptions> ac
     {
         Guard.AgainstNull(context);
 
-        _accessDbContext.Roles.Add(new()
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.Roles.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            Id = context.PrimitiveEvent.Id,
-            Name = context.Event.Name,
-            TenantId = context.Event.TenantId
-        });
+            _accessDbContext.Roles.Add(new()
+            {
+                Id = context.PrimitiveEvent.Id,
+                Name = context.Event.Name,
+                TenantId = context.Event.TenantId
+            });
 
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
 
         _logger.LogDebug("[Registered] : id = '{PrimitiveEventId}' / name = '{Name}'", context.PrimitiveEvent.Id, context.Event.Name);
 

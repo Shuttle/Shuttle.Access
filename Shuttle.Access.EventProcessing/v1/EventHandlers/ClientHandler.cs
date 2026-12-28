@@ -92,27 +92,26 @@ public class ClientHandler(ILogger<ClientHandler> logger, AccessDbContext access
     {
         Guard.AgainstNull(context);
 
-        if (await accessDbContext.Clients.FindAsync([context.PrimitiveEvent.Id], cancellationToken) != null)
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await accessDbContext.Clients.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            return;
+            var model = new SqlServer.Models.Client
+            {
+                Id = context.PrimitiveEvent.Id,
+                ClientId = context.Event.ClientId,
+                DisplayName = context.Event.DisplayName,
+                ClientType = (int)context.Event.ClientType,
+                ApplicationType = (int)context.Event.ApplicationType,
+                ConsentType = (int)context.Event.ConsentType,
+                Status = (int)ClientStatus.Active
+            };
+
+            accessDbContext.Clients.Add(model);
+
+            await ProjectApplicationAsync(model, cancellationToken);
+
+            await accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        var model = new SqlServer.Models.Client
-        {
-            Id = context.PrimitiveEvent.Id,
-            ClientId = context.Event.ClientId,
-            DisplayName = context.Event.DisplayName,
-            ClientType = (int)context.Event.ClientType,
-            ApplicationType = (int)context.Event.ApplicationType,
-            ConsentType = (int)context.Event.ConsentType,
-            Status = (int)ClientStatus.Active
-        };
-
-        accessDbContext.Clients.Add(model);
-
-        await ProjectApplicationAsync(model, cancellationToken);
-
-        await accessDbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogDebug("[Client.Registered] : id = '{Id}' / client id = '{ClientId}'", context.PrimitiveEvent.Id, context.Event.ClientId);
 

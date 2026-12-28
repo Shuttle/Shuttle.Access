@@ -88,15 +88,19 @@ public class PermissionHandler(ILogger<PermissionHandler> logger, AccessDbContex
     {
         Guard.AgainstNull(accessDbContext);
 
-        _accessDbContext.Permissions.Add(new()
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.Permissions.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            Id = context.PrimitiveEvent.Id,
-            Name = context.Event.Name,
-            Description = context.Event.Description,
-            Status = (int)context.Event.Status
-        });
+            _accessDbContext.Permissions.Add(new()
+            {
+                Id = context.PrimitiveEvent.Id,
+                Name = context.Event.Name,
+                Description = context.Event.Description,
+                Status = (int)context.Event.Status
+            });
 
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
 
         _logger.LogDebug("[Registered] : id = '{PrimitiveEventId}' / name = '{Name}' / status = '{PermissionStatus}'", context.PrimitiveEvent.Id, context.Event.Name, context.Event.Status);
 

@@ -21,21 +21,18 @@ public class TenantHandler(ILogger<TenantHandler> logger, AccessDbContext access
     {
         Guard.AgainstNull(context);
 
-        var model = await _accessDbContext.Tenants.FindAsync([context.PrimitiveEvent.Id], cancellationToken: cancellationToken);
-
-        if (model != null)
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.Tenants.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            return;
+            _accessDbContext.Tenants.Add(new()
+            {
+                Id = context.PrimitiveEvent.Id,
+                Name = context.Event.Name,
+                Status = context.Event.Status
+            });
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.Tenants.Add(new()
-        {
-            Id = context.PrimitiveEvent.Id,
-            Name = context.Event.Name,
-            Status = context.Event.Status
-        });
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug($"[Registered] : id = '{context.PrimitiveEvent.Id}' / name = '{context.Event.Name}'");
 

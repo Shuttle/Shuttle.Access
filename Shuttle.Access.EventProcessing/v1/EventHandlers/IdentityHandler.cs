@@ -62,13 +62,17 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
     {
         Guard.AgainstNull(context);
 
-        _accessDbContext.IdentityAlternateNames.Add(new()
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.IdentityAlternateNames.AnyAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.Name == context.Event.Name, cancellationToken))
         {
-            IdentityId = context.PrimitiveEvent.Id,
-            Name = context.Event.Name
-        });
+            _accessDbContext.IdentityAlternateNames.Add(new()
+            {
+                IdentityId = context.PrimitiveEvent.Id,
+                Name = context.Event.Name
+            });
 
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
 
         _logger.LogDebug("[AlternateNameAdded] : id = '{PrimitiveEventId}' / name = '{Name}'", context.PrimitiveEvent.Id, context.Event.Name);
 
@@ -252,17 +256,21 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
     {
         Guard.AgainstNull(context);
 
-        _accessDbContext.Identities.Add(new()
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.Identities.AnyAsync(item => item.Id == context.PrimitiveEvent.Id, cancellationToken))
         {
-            Id = context.PrimitiveEvent.Id,
-            Name = context.Event.Name,
-            Description = context.Event.Description,
-            DateRegistered = context.Event.DateRegistered,
-            RegisteredBy = context.Event.RegisteredBy,
-            SignInMethods = (int)(context.Event.SignInMethods ?? Identity.DefaultSignInMethods)
-        });
+            _accessDbContext.Identities.Add(new()
+            {
+                Id = context.PrimitiveEvent.Id,
+                Name = context.Event.Name,
+                Description = context.Event.Description,
+                DateRegistered = context.Event.DateRegistered,
+                RegisteredBy = context.Event.RegisteredBy,
+                SignInMethods = (int)(context.Event.SignInMethods ?? Identity.DefaultSignInMethods)
+            });
 
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
+        }
 
         _logger.LogDebug("[Registered] : id = '{PrimitiveEventId}' / name = '{Name}' / activated = '{Activated}' / date registered = '{DateRegistered}' / registered by = '{RegisteredBy}'", context.PrimitiveEvent.Id, context.Event.Name, context.Event.Activated, context.Event.DateRegistered, context.Event.RegisteredBy);
 
@@ -314,41 +322,34 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             return;
         }
 
-        var model = await _accessDbContext.IdentityRoles.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.RoleId == context.Event.RoleId, cancellationToken);
-
-        if (model != null)
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.IdentityRoles.AnyAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.RoleId == context.Event.RoleId, cancellationToken))
         {
-            return;
-        }
+            if (!await _accessDbContext.IdentityTenants.AnyAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.TenantId == roleModel.TenantId, cancellationToken))
+            {
+                _accessDbContext.IdentityTenants.Add(new()
+                {
+                    IdentityId = context.PrimitiveEvent.Id,
+                    TenantId = roleModel.TenantId
+                });
+            }
 
-        var identityTenantModel = await _accessDbContext.IdentityTenants.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.TenantId == roleModel.TenantId, cancellationToken);
-
-        if (identityTenantModel == null)
-        {
-            _accessDbContext.IdentityTenants.Add(new()
+            _accessDbContext.IdentityRoles.Add(new()
             {
                 IdentityId = context.PrimitiveEvent.Id,
+                RoleId = context.Event.RoleId,
                 TenantId = roleModel.TenantId
             });
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        model = new()
-        {
-            IdentityId = context.PrimitiveEvent.Id,
-            RoleId = context.Event.RoleId,
-            TenantId = roleModel.TenantId
-        };
-
-        _accessDbContext.IdentityRoles.Add(model);
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[RoleAdded] : id = '{PrimitiveEventId}' / role id = '{RoleId}'", context.PrimitiveEvent.Id, context.Event.RoleId);
 
         await _bus.PublishAsync(new IdentityRoleAdded
         {
-            IdentityId = model.IdentityId,
-            RoleId = model.RoleId
+            IdentityId = context.PrimitiveEvent.Id,
+            RoleId = context.Event.RoleId
         }, cancellationToken: cancellationToken);
     }
 
@@ -388,18 +389,18 @@ public class IdentityHandler(ILogger<IdentityHandler> logger, AccessDbContext ac
             return;
         }
 
-        if (await _accessDbContext.IdentityTenants.FirstOrDefaultAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.TenantId == context.Event.TenantId, cancellationToken: cancellationToken) != null)
+        // the row has also been added already when a role in the tenant was added first
+        // the row has already been added when only the publishing of the message has failed, and this is a retry
+        if (!await _accessDbContext.IdentityTenants.AnyAsync(item => item.IdentityId == context.PrimitiveEvent.Id && item.TenantId == context.Event.TenantId, cancellationToken))
         {
-            return;
+            _accessDbContext.IdentityTenants.Add(new()
+            {
+                IdentityId = context.PrimitiveEvent.Id,
+                TenantId = context.Event.TenantId
+            });
+
+            await _accessDbContext.SaveChangesAsync(cancellationToken);
         }
-
-        _accessDbContext.IdentityTenants.Add(new()
-        {
-            IdentityId = context.PrimitiveEvent.Id,
-            TenantId = context.Event.TenantId
-        });
-
-        await _accessDbContext.SaveChangesAsync(cancellationToken);
 
         _logger.LogDebug("[TenantAdded] : id = '{PrimitiveEventId}' / tenant id = '{TenantId}'", context.PrimitiveEvent.Id, context.Event.TenantId);
 
