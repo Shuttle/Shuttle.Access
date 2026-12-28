@@ -118,6 +118,7 @@ internal class Program
                     .AddProjection<PermissionHandler>(ProjectionNames.Permission)
                     .AddProjection<RoleHandler>(ProjectionNames.Role)
                     .AddProjection<TenantHandler>(ProjectionNames.Tenant)
+                    .AddProjection<TenantAccessHandler>(ProjectionNames.TenantAccess)
                     .Services
                     .AddMediator()
                     .AddParticipantsFrom(typeof(SessionRequest).Assembly)

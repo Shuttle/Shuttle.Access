@@ -48,6 +48,16 @@ public static class AccessPermissions
         public const string View = "access://sessions/view";
     }
 
+    public static class TenantAccessGrants
+    {
+        /// <summary>
+        ///     For an application that acts on behalf of others, and only for the scopes that it has registered itself.
+        /// </summary>
+        public const string Delegate = "access://tenant-access-grants/delegate";
+        public const string Manage = "access://tenant-access-grants/manage";
+        public const string View = "access://tenant-access-grants/view";
+    }
+
     public static class Tenants
     {
         public const string Manage = "access://tenants/manage";

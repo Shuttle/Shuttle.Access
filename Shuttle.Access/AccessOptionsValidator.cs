@@ -48,6 +48,16 @@ public class AccessOptionsValidator : IValidateOptions<AccessOptions>
             return ValidateOptionsResult.Fail($"'{nameof(AccessOptions.Mfa)}:{nameof(MfaOptions.TimeStepTolerance)}' has to be between 0 and 2.");
         }
 
+        if (options.TenantAccess.DurationHours.Concat(options.TenantAccess.EmergencyDurationHours).Append(options.TenantAccess.UnapprovedDurationHours).Any(hours => hours < 1))
+        {
+            return ValidateOptionsResult.Fail($"The durations of '{nameof(AccessOptions.TenantAccess)}' have to be at least 1 hour.");
+        }
+
+        if (options.TenantAccess.RequestValidity <= TimeSpan.Zero || options.TenantAccess.ReviewWorkingDays < 1)
+        {
+            return ValidateOptionsResult.Fail($"'{nameof(AccessOptions.TenantAccess)}:{nameof(TenantAccessOptions.RequestValidity)}' and '{nameof(AccessOptions.TenantAccess)}:{nameof(TenantAccessOptions.ReviewWorkingDays)}' have to be greater than zero.");
+        }
+
         foreach (var seedClient in options.ClientRegistration.SeedClients)
         {
             if (!Client.IsValidClientId(seedClient.ClientId))

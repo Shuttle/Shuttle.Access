@@ -31,6 +31,9 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
         AccessPermissions.Sessions.Manage,
         AccessPermissions.Sessions.Register,
         AccessPermissions.Sessions.View,
+        AccessPermissions.TenantAccessGrants.Delegate,
+        AccessPermissions.TenantAccessGrants.Manage,
+        AccessPermissions.TenantAccessGrants.View,
         AccessPermissions.Tenants.View,
         AccessPermissions.Tenants.Register,
         AccessPermissions.Tenants.Manage

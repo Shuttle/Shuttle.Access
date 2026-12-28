@@ -37,6 +37,8 @@ public static class AccessBuilderExtensions
             services.AddScoped<IPermissionQuery, PermissionQuery>();
             services.AddScoped<IRoleQuery, RoleQuery>();
             services.AddScoped<ISessionQuery, SessionQuery>();
+            services.AddScoped<ITenantAccessGrantQuery, TenantAccessGrantQuery>();
+            services.AddScoped<ITenantAccessScopeQuery, TenantAccessScopeQuery>();
             services.AddScoped<ITenantQuery, TenantQuery>();
 
             services.AddKeyedScoped<DbConnection>("AccessDbConnection", (serviceProvider, _) =>

@@ -457,6 +457,58 @@ Requests are checked against these rules before they are dispatched and are refu
 broken while a message is processed asynchronously would otherwise go unreported.  `ClientRegistration:SeedClients` are
 registered, with their redirect URIs, when the application is configured, if their client id is not yet registered.
 
+## Tenant access grants
+
+A tenant access grant gives people who belong to the system tenant, e.g. support, access to the data of one tenant in one
+application, for a specific ticket and for a limited time.  Shuttle.Access keeps the grants and the rules for them;
+**it does not decide on access to the data yet**, so an application still has to check for an active grant itself.
+
+An application registers the areas to which access can be given as scopes, e.g. `broadsheet://employees`, each time that it
+starts.  The part before `://` is the application, and it belongs to the identity that registers it first.  No other
+identity can register scopes for it, or do anything with its grants.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| `POST /v1/tenant-access-scopes` | `delegate` | Registers the scopes of an application |
+| `POST /v1/tenant-access-grants` | `delegate` | Someone who belongs to the tenant gives access |
+| `POST /v1/tenant-access-grants/request` | `delegate` | Someone in the system tenant requests access |
+| `POST /v1/tenant-access-grants/{id}/approve` | `delegate` | Approves what was requested, or less |
+| `POST /v1/tenant-access-grants/{id}/decline` | `delegate` | Declines a request |
+| `POST /v1/tenant-access-grants/{id}/revoke` | `delegate` or `manage` | Ends access; without an `IdentityId` the session has to have `manage` |
+| `POST /v1/tenant-access-grants/emergency` | `delegate` | Requests access that cannot wait for the tenant |
+| `POST /v1/tenant-access-grants/{id}/activate` | `delegate` | The requester starts an emergency without approval, for `UnapprovedDurationHours` |
+| `POST /v1/tenant-access-grants/{id}/review` | `delegate` | Reviews an emergency that has ended |
+| `POST /v1/tenant-access-grants/{id}/review-alert` | `delegate` | Records that the alert for an overdue review has been sent |
+| `POST /v1/tenant-access-grants/{id}/release-notification` | `delegate` | The tenant may be told about an emergency from now on |
+| `POST /v1/tenant-access-grants/search`, `GET /v1/tenant-access-grants/{id}` | `view` or `delegate` | Returns grants; with only `delegate`, those of the application itself |
+
+The permissions are `access://tenant-access-grants/view`, `/manage` and `/delegate`, and always apply to the system tenant.
+An application calls the endpoints as itself, with `IAccessClient.TenantAccess`, and states for whom it is acting in
+`IdentityId`.  Shuttle.Access then checks that:
+
+- whoever gives, approves or declines access belongs to the tenant and **not** to the system tenant;
+- whoever requests access, or decides on an emergency, belongs to the system tenant;
+- an emergency is not approved by its requester, nor reviewed by its requester or approver.
+
+Someone belongs to a tenant when they have been added to it or have a role in it.  Whether that person is an
+*administrator* of the tenant is for the application to check: Shuttle.Access trusts it for that, so `delegate` should only
+be given to the identity of an application.
+
+Refusals are `403 Forbidden`, invalid values `400 Bad Request` and changes that the state of the grant does not allow
+`409 Conflict`.  A grant of another application is `404 Not Found`.
+
+Emergency access that the tenant may not be told about, and the details of a review, are left out unless
+`ShouldIncludeInternal` is set.  It may not be set for anything that is shown to the tenant.
+
+Changes are always written directly by the web API, whatever the [consistency](#consistency) mode, so that the caller knows
+whether they succeeded.  With eventual consistency a search may still return the previous state.  `TenantAccessRequested`,
+`TenantAccessGranted`, `TenantAccessDeclined`, `TenantAccessRevoked`, `TenantAccessReviewed` and
+`TenantAccessNotificationReleased` are published; when `IsVisibleToTenant` is `false` the tenant may not be told.
+
+The new projection first has to catch up with the existing events when an existing deployment is upgraded.  The web API only
+registers missing permissions when it starts and every projection is up to date, so it has to be started a second time
+before the new permissions are available.
+
 ## Authorization server
 
 With `Shuttle:Access:AuthorizationServer:Enabled` the web API is also an OAuth2 / OpenID Connect authorization server
@@ -667,6 +719,11 @@ The web API's `MessageRoutes` URI must point at the same transport as the server
 | `Mfa:Issuer` | `Shuttle Access` | The issuer shown in the authenticator app (no colon) |
 | `Mfa:RecoveryCodeCount` | `10` | Recovery codes issued with an authenticator (1–20) |
 | `Mfa:TimeStepTolerance` | `1` | 30-second time steps before and after the current one whose codes are accepted (0–2) |
+| `TenantAccess:DurationHours` | `[]` (4, 24, 72, 168) | The durations that [access to a tenant](#tenant-access-grants) may be given for |
+| `TenantAccess:EmergencyDurationHours` | `[]` (1, 2, 4) | The durations that emergency access may be given for |
+| `TenantAccess:UnapprovedDurationHours` | `1` | The duration of an emergency that is started without approval |
+| `TenantAccess:RequestValidity` | `7.00:00:00` | How long a request can be approved |
+| `TenantAccess:ReviewWorkingDays` | `5` | Working days within which an emergency has to be reviewed once it has ended |
 | `ClientRegistration:AllowHttpRedirectUris` | `false` | Accepts `http` redirect URIs for any client — development only; refused in the `Production` environment |
 | `ClientRegistration:SeedClients` | `[]` | Clients registered when the application is configured: `ClientId`, `DisplayName`, `ClientType`, `ApplicationType`, `ConsentType`, `RedirectUris`, `PostLogoutRedirectUris`, `GrantTypes`, `Scopes`, `IdentityName` (registered without a password when missing) and `Secret` (development only; refused in the `Production` environment) — see [Clients](#clients) |
 

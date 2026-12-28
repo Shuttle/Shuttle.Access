@@ -242,7 +242,8 @@ public class Program
             .AddProjection<IdentityHandler>(ProjectionNames.Identity)
             .AddProjection<PermissionHandler>(ProjectionNames.Permission)
             .AddProjection<RoleHandler>(ProjectionNames.Role)
-            .AddProjection<TenantHandler>(ProjectionNames.Tenant);
+            .AddProjection<TenantHandler>(ProjectionNames.Tenant)
+            .AddProjection<TenantAccessHandler>(ProjectionNames.TenantAccess);
 
         if (immediateConsistencyEnabled)
         {
@@ -328,6 +329,7 @@ public class Program
             .MapServerEndpoints(versionSet)
             .MapSessionEndpoints(versionSet)
             .MapStatisticEndpoints(versionSet)
+            .MapTenantAccessEndpoints(versionSet)
             .MapTenantEndpoints(versionSet);
 
         await app.RunAsync();

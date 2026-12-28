@@ -22,5 +22,6 @@ public class AccessClient(HttpClient httpClient) : IAccessClient
     public IRolesApi Roles { get; } = RestService.ForGenerated<IRolesApi>(httpClient, RefitSettings);
     public IServerApi Server { get; } = RestService.ForGenerated<IServerApi>(httpClient, RefitSettings);
     public ISessionsApi Sessions { get; } = RestService.ForGenerated<ISessionsApi>(httpClient, RefitSettings);
+    public ITenantAccessApi TenantAccess { get; } = RestService.ForGenerated<ITenantAccessApi>(httpClient, RefitSettings);
     public ITenantApi Tenants { get; } = RestService.ForGenerated<ITenantApi>(httpClient, RefitSettings);
 }

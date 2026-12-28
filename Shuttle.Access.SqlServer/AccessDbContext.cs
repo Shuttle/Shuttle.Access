@@ -29,6 +29,8 @@ public class AccessDbContext(DbContextOptions<AccessDbContext> options) : DbCont
     public DbSet<Models.Session> Sessions { get; set; } = null!;
     public DbSet<Models.SessionPermission> SessionPermissions { get; set; } = null!;
     public DbSet<Models.SessionToken> SessionTokens { get; set; } = null!;
+    public DbSet<Models.TenantAccessGrant> TenantAccessGrants { get; set; } = null!;
+    public DbSet<Models.TenantAccessScope> TenantAccessScopes { get; set; } = null!;
     public DbSet<Models.Tenant> Tenants { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

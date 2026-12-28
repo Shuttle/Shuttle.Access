@@ -36,6 +36,11 @@ public class AccessOptions
     /// </summary>
     public MfaOptions Mfa { get; set; } = new();
 
+    /// <summary>
+    ///     Access to the data of a tenant that is given for a limited time, e.g. to support.
+    /// </summary>
+    public TenantAccessOptions TenantAccess { get; set; } = new();
+
     public AsyncEvent<AuthenticationEventArgs> Authenticated { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationUnknownIdentity { get; set; } = new();
     public AsyncEvent<AuthenticationEventArgs> AuthenticationFailed { get; set; } = new();

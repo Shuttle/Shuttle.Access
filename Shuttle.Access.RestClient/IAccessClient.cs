@@ -11,5 +11,6 @@ public interface IAccessClient
     IRolesApi Roles { get; }
     IServerApi Server { get; }
     ISessionsApi Sessions { get; }
+    ITenantAccessApi TenantAccess { get; }
     ITenantApi Tenants { get; }
 }

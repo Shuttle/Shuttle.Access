@@ -1,0 +1,294 @@
+using Asp.Versioning;
+using Asp.Versioning.Builder;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Shuttle.Access.Application;
+using Shuttle.Access.AspNetCore;
+using Shuttle.Access.Query;
+using Shuttle.Mediator;
+
+namespace Shuttle.Access.WebApi;
+
+/// <summary>
+///     Access to the data of a tenant that is given for a limited time.  An application acts as itself, and states for whom;
+///     it only has to do with the scopes that it has registered.  Every change is processed directly rather than on the bus,
+///     whatever the consistency mode, so that whoever made it knows whether it succeeded.
+/// </summary>
+public static class TenantAccessEndpoints
+{
+    private static async Task<IResult> Get(Guid id, [FromQuery] bool? shouldIncludeInternal, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantAccessGrantQuery tenantAccessGrantQuery, CancellationToken cancellationToken)
+    {
+        var specification = new Query.TenantAccessGrant.Specification().AddId(id).IncludeInactive();
+
+        if (!TryRestrict(specification, sessionContext, accessOptions.Value))
+        {
+            return Results.Forbid();
+        }
+
+        if (shouldIncludeInternal ?? false)
+        {
+            specification.IncludeInternal();
+        }
+
+        var grant = (await tenantAccessGrantQuery.SearchAsync(specification, cancellationToken)).SingleOrDefault();
+
+        return grant != null ? Results.Ok(Map(grant)) : Results.NotFound();
+    }
+
+    private static bool HasSystemPermission(ISessionContext sessionContext, AccessOptions accessOptions, string permission)
+    {
+        return sessionContext.Session.HasPermission(accessOptions.SystemTenantId, permission);
+    }
+
+    private static Contracts.v1.TenantAccessGrant Map(Query.TenantAccessGrant grant)
+    {
+        return new()
+        {
+            Id = grant.Id,
+            TenantId = grant.TenantId,
+            TenantName = grant.TenantName,
+            Type = (int)grant.Type,
+            TypeName = grant.Type.ToString(),
+            Status = (int)grant.Status,
+            StatusName = grant.Status.ToString(),
+            Application = grant.Application,
+            TicketReference = grant.TicketReference,
+            Reason = grant.Reason,
+            Scopes = grant.Scopes,
+            IsWriteAllowed = grant.IsWriteAllowed,
+            DurationHours = grant.DurationHours,
+            RequestedAt = grant.RequestedAt,
+            RequestedBy = grant.RequestedBy,
+            LapsesAt = grant.LapsesAt,
+            GrantedAt = grant.GrantedAt,
+            GrantedBy = grant.GrantedBy,
+            ExpiresAt = grant.ExpiresAt,
+            DeclinedAt = grant.DeclinedAt,
+            DeclinedBy = grant.DeclinedBy,
+            RevokedAt = grant.RevokedAt,
+            RevokedBy = grant.RevokedBy,
+            Category = (int?)grant.Category,
+            CategoryName = grant.Category?.ToString(),
+            IsUnapproved = grant.IsUnapproved,
+            Internal = grant.Internal == null
+                ? null
+                : new()
+                {
+                    IsNotificationWithheld = grant.Internal.IsNotificationWithheld,
+                    LegalBasis = grant.Internal.LegalBasis,
+                    LegalBasisConfirmedBy = grant.Internal.LegalBasisConfirmedBy,
+                    NotificationReleasedAt = grant.Internal.NotificationReleasedAt,
+                    NotificationReleasedBy = grant.Internal.NotificationReleasedBy,
+                    ReviewDueAt = grant.Internal.ReviewDueAt,
+                    ReviewAlertedAt = grant.Internal.ReviewAlertedAt,
+                    ReviewedAt = grant.Internal.ReviewedAt,
+                    ReviewedBy = grant.Internal.ReviewedBy,
+                    ReviewOutcome = (int?)grant.Internal.ReviewOutcome,
+                    ReviewOutcomeName = grant.Internal.ReviewOutcome?.ToString(),
+                    ReviewNotes = grant.Internal.ReviewNotes
+                }
+        };
+    }
+
+    private static TenantAccessDetails MapDetails(Contracts.v1.GrantTenantAccess message)
+    {
+        return new(message.TicketReference, message.Reason, message.Scopes, message.IsWriteAllowed, message.DurationHours);
+    }
+
+    public static WebApplication MapTenantAccessEndpoints(this WebApplication app, ApiVersionSet versionSet)
+    {
+        var apiVersion1 = new ApiVersion(1, 0);
+
+        // the permissions are determined by the endpoints themselves, since there is more than one that is sufficient
+        MapGrants("search", PostSearch).RequireSession();
+        MapGrants("{id:Guid}/revoke", PostRevoke).RequireSession();
+
+        app.MapGet("/v{version:apiVersion}/tenant-access-grants/{id:Guid}", Get)
+            .WithTags("TenantAccess")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1)
+            .RequireSession();
+
+        MapGrants(string.Empty, Post).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("request", PostRequest).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("emergency", PostEmergency).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/approve", PostApprove).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/decline", PostDecline).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/activate", PostActivate).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/review", PostReview).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/review-alert", PostReviewAlert).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+        MapGrants("{id:Guid}/release-notification", PostReleaseNotification).RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+
+        app.MapPost("/v{version:apiVersion}/tenant-access-scopes", PostScopes)
+            .WithTags("TenantAccess")
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1)
+            .RequireSystemPermission(AccessPermissions.TenantAccessGrants.Delegate);
+
+        return app;
+
+        RouteHandlerBuilder MapGrants(string path, Delegate handler)
+        {
+            return app.MapPost($"/v{{version:apiVersion}}/tenant-access-grants/{path}", handler)
+                .WithTags("TenantAccess")
+                .WithApiVersionSet(versionSet)
+                .MapToApiVersion(apiVersion1);
+        }
+    }
+
+    private static async Task<IResult> Post([FromBody] Contracts.v1.GrantTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+
+        return await SendAsync(mediator, new GrantTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+    }
+
+    private static async Task<IResult> PostActivate(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new ActivateEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostApprove(Guid id, [FromBody] Contracts.v1.ApproveTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new ApproveTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.Scopes, message.IsWriteAllowed, message.DurationHours, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostDecline(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new DeclineTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostEmergency([FromBody] Contracts.v1.RequestEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+
+        return await SendAsync(mediator, new RequestEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), (EmergencyAccessCategory)message.Category, message.LegalBasis, message.LegalBasisConfirmedBy, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+    }
+
+    private static async Task<IResult> PostReleaseNotification(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new ReleaseTenantAccessNotification(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostRequest([FromBody] Contracts.v1.RequestTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        var id = Guid.NewGuid();
+
+        return await SendAsync(mediator, new RequestTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, id);
+    }
+
+    private static async Task<IResult> PostReview(Guid id, [FromBody] Contracts.v1.ReviewEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new ReviewEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, (EmergencyAccessReviewOutcome)message.Outcome, message.Notes, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostReviewAlert(Guid id, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new RecordTenantAccessReviewAlert(id, sessionContext.Session.IdentityId, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    // An application revokes access on behalf of someone; someone with the permission to manage grants does so directly.
+    private static async Task<IResult> PostRevoke(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IMediator mediator, CancellationToken cancellationToken)
+    {
+        var session = sessionContext.Session;
+
+        if (!HasSystemPermission(sessionContext, accessOptions.Value, message.IdentityId.HasValue ? AccessPermissions.TenantAccessGrants.Delegate : AccessPermissions.TenantAccessGrants.Manage))
+        {
+            return Results.Forbid();
+        }
+
+        return await SendAsync(mediator, new RevokeTenantAccess(id, message.IdentityId.HasValue ? session.IdentityId : null, message.IdentityId ?? session.IdentityId, sessionContext.TenantId, session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostScopes([FromBody] Contracts.v1.RegisterTenantAccessScopes message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    {
+        return await SendAsync(mediator, new RegisterTenantAccessScopes(sessionContext.Session.IdentityId, message.Scopes.Select(item => new TenantAccessScopeRegistration(item.Name, item.Description, item.IsWriteAvailable)).ToList(), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+    }
+
+    private static async Task<IResult> PostSearch([FromBody] Contracts.v1.TenantAccessGrant.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantAccessGrantQuery tenantAccessGrantQuery, CancellationToken cancellationToken)
+    {
+        var search = new Query.TenantAccessGrant.Specification().WithMaximumRows(specification.MaximumRows);
+
+        if (!TryRestrict(search, sessionContext, accessOptions.Value))
+        {
+            return Results.Forbid();
+        }
+
+        // an empty id is more likely to be a mistake than a search for every tenant
+        if (specification.TenantId == Guid.Empty)
+        {
+            return Results.BadRequest("The id of the tenant may not be empty.");
+        }
+
+        if (specification.TenantId.HasValue)
+        {
+            search.WithTenantId(specification.TenantId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(specification.Application))
+        {
+            search.WithApplication(specification.Application);
+        }
+
+        if (specification.ShouldIncludeInactive)
+        {
+            search.IncludeInactive();
+        }
+
+        if (specification.ShouldIncludeInternal)
+        {
+            search.IncludeInternal();
+        }
+
+        if (specification.IsOutstanding)
+        {
+            search.WithOutstanding();
+        }
+
+        return Results.Ok((await tenantAccessGrantQuery.SearchAsync(search, cancellationToken)).Select(Map).ToList());
+    }
+
+    private static async Task<IResult> SendAsync(IMediator mediator, object message, CancellationToken cancellationToken, Guid? createdId = null)
+    {
+        try
+        {
+            await mediator.SendAsync(message, cancellationToken);
+
+            return createdId.HasValue ? Results.Ok(new Contracts.v1.TenantAccessGrantIdentifier { Id = createdId.Value }) : Results.Ok();
+        }
+        catch (ArgumentException ex)
+        {
+            return Results.BadRequest(ex.Message);
+        }
+        catch (DomainException ex)
+        {
+            return Results.Conflict(ex.Message);
+        }
+        catch (TenantAccessNotFoundException)
+        {
+            return Results.NotFound();
+        }
+        catch (TenantAccessRefusedException ex)
+        {
+            return Results.Problem(ex.Message, statusCode: StatusCodes.Status403Forbidden);
+        }
+    }
+
+    // Someone who may view the grants sees those of every application, and an application only its own.
+    private static bool TryRestrict(Query.TenantAccessGrant.Specification specification, ISessionContext sessionContext, AccessOptions accessOptions)
+    {
+        if (HasSystemPermission(sessionContext, accessOptions, AccessPermissions.TenantAccessGrants.View))
+        {
+            return true;
+        }
+
+        if (!HasSystemPermission(sessionContext, accessOptions, AccessPermissions.TenantAccessGrants.Delegate))
+        {
+            return false;
+        }
+
+        specification.WithApplicationIdentityId(sessionContext.Session.IdentityId);
+
+        return true;
+    }
+}
