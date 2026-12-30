@@ -16,7 +16,6 @@ using Shuttle.Middleware;
 using Shuttle.Recall;
 using Shuttle.Recall.SqlServer.EventProcessing;
 using Shuttle.Recall.SqlServer.Storage;
-using Shuttle.Reflection;
 
 namespace Shuttle.Access.Server;
 
@@ -80,7 +79,7 @@ internal class Program
                     {
                         options.MiddlewareFailed += (eventArgs, _) =>
                         {
-                            Log.Error(eventArgs.Exception.AllMessages());
+                            Log.Error(eventArgs.Exception, "[middleware failed] : type = '{MiddlewareType}'", eventArgs.MiddlewareType.FullName);
                             return Task.CompletedTask;
                         };
                     })

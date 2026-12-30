@@ -16,7 +16,6 @@ using Shuttle.Access.SqlServer;
 using Shuttle.Hopper;
 using Shuttle.Mediator;
 using Shuttle.Middleware;
-using Shuttle.Reflection;
 using Shuttle.OAuth;
 using Shuttle.Recall;
 using Shuttle.Recall.SqlServer.EventProcessing;
@@ -195,7 +194,7 @@ public class Program
             {
                 options.MiddlewareFailed += (eventArgs, _) =>
                 {
-                    Log.Error(eventArgs.Exception.AllMessages());
+                    Log.Error(eventArgs.Exception, "[middleware failed] : type = '{MiddlewareType}'", eventArgs.MiddlewareType.FullName);
                     return Task.CompletedTask;
                 };
             })
