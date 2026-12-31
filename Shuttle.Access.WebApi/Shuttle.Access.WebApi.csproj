@@ -20,7 +20,8 @@
     <PackageReference Include="QRCoder" Version="1.9.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.5.0" />
     <PackageReference Include="Shuttle.Mediator" Version="22.0.0" />
-    <PackageReference Include="Shuttle.Hopper.SqlServer.Subscription" Version="23.2.0" />
+    <PackageReference Include="Shuttle.Plugins" Version="1.0.0-rc.1" />
+    <PackageReference Include="Shuttle.Hopper.SqlServer.Subscription" Version="24.0.0-rc.1" />
     <PackageReference Include="Shuttle.OAuth" Version="22.1.0" />
     <PackageReference Include="Shuttle.Recall.SqlServer.EventProcessing" Version="25.0.0-rc.3" />
     <PackageReference Include="Serilog.Extensions.Logging" Version="10.0.0" />
@@ -54,6 +55,9 @@
 
   <ItemGroup>
     <Content Update="appsettings.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Update="Shuttle.Hopper.*.settings*.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

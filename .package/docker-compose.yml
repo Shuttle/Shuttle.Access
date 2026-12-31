@@ -8,33 +8,63 @@ services:
         hostname: database
         ports:
             - "2433:1433"
+    transport:
+        image: shuttle/hopper-transport-azurestoragequeues:24.0.0-rc.1
+        volumes:
+            - type: volume
+              source: plugins
+              target: /target
     server:
         image:
             shuttle/access-server:latest
         environment:
             - CONFIGURATION_FOLDER=.
+            - PLUGINS_FOLDER=/plugins
         depends_on:
-            - "azurite"
-            - "database"
+            azurite:
+                condition: service_started
+            database:
+                condition: service_started
+            transport:
+                condition: service_completed_successfully
         volumes:
             - type: bind
               source: ./server-appsettings.json
               target: /opt/shuttle.access.server/appsettings.json
+            - type: bind
+              source: ./Shuttle.Hopper.AzureStorageQueues.settings.json
+              target: /opt/shuttle.access.server/Shuttle.Hopper.AzureStorageQueues.settings.json
+            - type: volume
+              source: plugins
+              target: /plugins
+              read_only: true
     web-api:
         image:
             shuttle/access-webapi:latest
         environment:
             - ASPNETCORE_URLS=http://*:5599
             - CONFIGURATION_FOLDER=.
+            - PLUGINS_FOLDER=/plugins
         depends_on:
-            - "azurite"
-            - "server"
+            azurite:
+                condition: service_started
+            server:
+                condition: service_started
+            transport:
+                condition: service_completed_successfully
         ports:
             - "5599:5599"
         volumes:
             - type: bind
               source: ./webapi-appsettings.json
               target: /opt/shuttle.access.webapi/appsettings.json
+            - type: bind
+              source: ./Shuttle.Hopper.AzureStorageQueues.settings.json
+              target: /opt/shuttle.access.webapi/Shuttle.Hopper.AzureStorageQueues.settings.json
+            - type: volume
+              source: plugins
+              target: /plugins
+              read_only: true
     front-end:
         image:
             shuttle/access-vue:latest
@@ -43,3 +73,5 @@ services:
            - VITE_API_ALLOW_PASSWORD_AUTHENTICATION=true
         ports:
             - "3000:80"
+volumes:
+    plugins:

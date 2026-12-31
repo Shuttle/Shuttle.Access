@@ -6,7 +6,8 @@
       "launchUrl": "scalar/v1",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "CONFIGURATION_FOLDER": "."
+        "CONFIGURATION_FOLDER": ".",
+        "PLUGINS_FOLDER": "../../../../plugins"
       },
       "dotnetRunMessages": true,
       "applicationUrl": "http://localhost:5599"

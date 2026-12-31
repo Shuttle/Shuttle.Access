@@ -1,3 +1,7 @@
+# Downloaded plugins
+/plugins/
+/transports/
+
 # VS Code
 
 # Logs

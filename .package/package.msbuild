@@ -35,11 +35,15 @@
     <Target Name="Package" DependsOnTargets="EfBundle">
         <Error Condition="'$(Version)' == ''" Text="Version property is required. Use /p:Version={version}" />
 
+        <!-- Files from a previous version would otherwise remain in the images. -->
+        <RemoveDir Directories="$(DeploymentFolder)/%(ProjectReference.Filename)" />
+
         <Exec
             Command="dotnet publish &quot;%(ProjectReference.Identity)&quot; -c Release -f net10.0 -r $(LinuxRuntimeIdentifier) --self-contained false --output &quot;$(DeploymentFolder)/%(ProjectReference.Filename)&quot;" />
 
         <ItemGroup>
             <AppSettingsFiles Include="$(DeploymentFolder)/**/appsettings*.json" />
+            <AppSettingsFiles Include="$(DeploymentFolder)/**/Shuttle.Hopper.*.settings*.json" />
         </ItemGroup>
 
         <Delete Files="@(AppSettingsFiles)" />

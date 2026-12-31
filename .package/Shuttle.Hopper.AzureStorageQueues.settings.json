@@ -1,0 +1,7 @@
+{
+  "Options": {
+    "azure": {
+      "ConnectionString": "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
+    }
+  }
+}

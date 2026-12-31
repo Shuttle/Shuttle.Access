@@ -6,6 +6,7 @@
         "JAEGER_AGENT_HOST": "localhost",
         "DOTNET_ENVIRONMENT": "Development",
         "CONFIGURATION_FOLDER": ".",
+        "PLUGINS_FOLDER": "../../../../plugins",
         "Shuttle__Access__ClientRegistration__AllowHttpRedirectUris": "true"
       }
     }

@@ -27,17 +27,10 @@
     ]
   },
   "ConnectionStrings": {
-    "Access": "Data Source=database;Initial Catalog=Access;user id=sa;password=Pass!000;TrustServerCertificate=true",
-    "azure": "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite"
+    "Access": "Data Source=database;Initial Catalog=Access;user id=sa;password=Pass!000;TrustServerCertificate=true"
   },
   "Shuttle": {
     "Hopper": {
-      "AzureStorageQueues": {
-        "azure": {}
-      },
-      "RabbitMQ": {
-        ".": {}
-      },
       "Inbox": {
         "WorkTransportUri": "azuresq://azure/access-server-inbox-work",
         "DeferredTransportUri": "azuresq://azure/access-server-inbox-deferred",

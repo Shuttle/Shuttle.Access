@@ -27,7 +27,6 @@
     ]
   },
   "ConnectionStrings": {
-    "azure": "UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://azurite",
     "Access": "Data Source=database;Initial Catalog=Access;user id=sa;password=Pass!000;TrustServerCertificate=true"
   },
   "Shuttle": {
@@ -73,12 +72,6 @@
       }
     },
     "Hopper": {
-      "AzureStorageQueues": {
-        "azure": {}
-      },
-      "RabbitMQ": {
-        ".": {}
-      },
       "Inbox": {
         "WorkTransportUri": "azuresq://azure/access-webapi-inbox-work",
         "DeferredTransportUri": "azuresq://azure/access-webapi-inbox-deferred",

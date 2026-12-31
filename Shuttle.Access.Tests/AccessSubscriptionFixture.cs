@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using NUnit.Framework;
@@ -14,17 +13,14 @@ namespace Shuttle.Access.Tests;
 public class AccessSubscriptionFixture
 {
     [Test]
-    public void Should_use_the_registered_subscriptions_and_the_configured_transports()
+    public void Should_use_the_registered_subscriptions_and_the_registered_transports()
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
-        [
-            new("Shuttle:Hopper:RabbitMQ:.:Host", "localhost"),
-            new("Shuttle:Hopper:AzureStorageQueues:azure:ConnectionString", "UseDevelopmentStorage=true")
-        ]).Build();
         var services = new ServiceCollection();
 
         services.AddLogging();
-        services.AddHopper().UseConfiguredTransports(configuration).UseAccessSubscription("Server=none");
+        services.AddHopper().UseAccessSubscription("Server=none");
+        services.AddSingleton(new ConfiguredTransport("rabbitmq", "."));
+        services.AddSingleton(new ConfiguredTransport("azuresq", "azure"));
         services.AddSingleton<IEventSubscriptionPolicy, EventSubscriptionPolicy>();
 
         using var serviceProvider = services.BuildServiceProvider();

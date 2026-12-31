@@ -1,3 +1,4 @@
+using Shuttle.Plugins;
 ﻿using System.Data.Common;
 using System.Net;
 using System.Threading.RateLimiting;
@@ -199,11 +200,15 @@ public class Program
                 };
             })
             .Services
+            .AddPlugins(configuration, options =>
+            {
+                options.PluginFolder = Environment.GetEnvironmentVariable("PLUGINS_FOLDER") ?? options.PluginFolder;
+                options.SettingsFolder = configurationFolder;
+            })
             .AddHopper(options =>
             {
                 configuration.GetSection(HopperOptions.SectionName).Bind(options);
             })
-            .UseConfiguredTransports(configuration)
             .AddMessageHandlersFrom(typeof(Program).Assembly)
             .UseAccessSubscription(accessConnectionString)
             .AddSubscription<IdentityRoleAdded>()

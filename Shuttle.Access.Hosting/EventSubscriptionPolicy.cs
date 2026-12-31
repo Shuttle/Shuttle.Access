@@ -42,7 +42,8 @@ public partial class EventSubscriptionPolicy(IOptions<HopperOptions> hopperOptio
         var name = match.Groups["name"].Value.ToLowerInvariant();
         var queue = match.Groups["queue"].Value;
 
-        if (!configuredTransports.Any(item => item.Scheme == scheme && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        // the options of a transport return defaults for any other name, so they cannot be used to determine whether there is one
+        if (!configuredTransports.Any(item => item.Scheme.Equals(scheme, StringComparison.OrdinalIgnoreCase) && item.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ArgumentException($"Shuttle.Access has no transport for '{scheme}://{name}'.");
         }

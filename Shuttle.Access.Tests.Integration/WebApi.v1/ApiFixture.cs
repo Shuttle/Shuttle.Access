@@ -9,5 +9,6 @@ public class ApiFixture
     public void Setup()
     {
         Environment.SetEnvironmentVariable("CONFIGURATION_FOLDER", ".");
+        Environment.SetEnvironmentVariable("PLUGINS_FOLDER", "../../../../plugins");
     }
 }

@@ -1,3 +1,4 @@
+using Shuttle.Plugins;
 ﻿using System.Data.Common;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -24,6 +25,8 @@ internal class Program
     private static async Task Main()
     {
         DbProviderFactories.RegisterFactory("Microsoft.Data.SqlClient", SqlClientFactory.Instance);
+
+        Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
 
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
@@ -87,8 +90,12 @@ internal class Program
                     .AddMiddlewareFrom(typeof(Program).Assembly)
                     .ConfigureMiddleware<InboxMessageMiddleware>(definition => definition.InsertAfter<IReceiveWorkMessageMiddleware, IKeepAliveMiddleware>())
                     .Services
+                    .AddPlugins(configuration, options =>
+                    {
+                        options.PluginFolder = Environment.GetEnvironmentVariable("PLUGINS_FOLDER") ?? options.PluginFolder;
+                        options.SettingsFolder = configurationFolder;
+                    })
                     .AddHopper(options => configuration.GetSection(HopperOptions.SectionName).Bind(options))
-                    .UseConfiguredTransports(configuration)
                     .UseAccessSubscription(accessConnectionString)
                     .AddMessageHandlersFrom(typeof(Program).Assembly)
                     .Services

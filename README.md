@@ -861,36 +861,40 @@ instance then owns all projection writes instead of every replica racing to appl
 All Shuttle.Access-specific settings live under `Shuttle:Access` in `appsettings.json`. JWT issuer and OAuth provider
 configuration are covered on the
 [documentation site](https://www.pendel.co.za/shuttle-access/json-web-tokens.html); the tables below cover everything
-else. Connection strings (`ConnectionStrings:Access`, `ConnectionStrings:azure`), `Shuttle:Hopper` (queue transports
+else. The connection string (`ConnectionStrings:Access`), `Shuttle:Hopper` (queue addresses
 and message routes), and `Shuttle:OAuth` follow standard `Shuttle.Hopper`/`Shuttle.OAuth` configuration.
 
 ### Transports
 
-`Shuttle.Access.Server` and `Shuttle.Access.WebApi` register a Hopper transport for each transport configuration
-section that is present. The transport used for a queue is selected by the scheme of its URI, and the URI host
-selects the named transport (the child key of the section):
+`Shuttle.Access.Server` and `Shuttle.Access.WebApi` do not reference any Hopper transport. Transports are loaded when the application starts, using [Shuttle.Plugins](https://github.com/Shuttle/Shuttle.PlugIns), so any transport that supports it may be used without changing Shuttle.Access.
 
-| Transport | Section | URI |
-| --- | --- | --- |
-| Azure Storage Queues | `Shuttle:Hopper:AzureStorageQueues:{name}` | `azuresq://{name}/{queue}` |
-| RabbitMQ | `Shuttle:Hopper:RabbitMQ:{name}` | `rabbitmq://{name}/{queue}` |
+Each transport requires its binaries and a settings file, whose names are case-sensitive on Linux:
 
-At least one transport section is required. For Azure Storage Queues, when neither `StorageAccount` nor
-`ConnectionString` is set, the connection string named `{name}` is used.
+| Location | Contents |
+| --- | --- |
+| `{PLUGINS_FOLDER}/Shuttle.Hopper.{transport}` | The binaries of the transport. The `PLUGINS_FOLDER` environment variable is optional and defaults to the `plugins` folder of the application. |
+| `{CONFIGURATION_FOLDER}/Shuttle.Hopper.{transport}.settings.json` | The settings of the transport, next to `appsettings.json`. A transport is only loaded when this file exists, and at least one is required. |
 
-Example using RabbitMQ instead of the default Azure Storage Queues:
+The transport used for a queue is selected by the scheme of its URI, and the URI host selects the child key of `Options`. For example, the following `Shuttle.Hopper.RabbitMQ.settings.json` is used by `rabbitmq://local/{queue}`:
+
+```json
+{
+  "Options": {
+    "local": {
+      "Host": "localhost",
+      "Username": "shuttle",
+      "Password": "shuttle!"
+    }
+  }
+}
+```
+
+The URIs are specified in `appsettings.json`:
 
 ```json
 {
   "Shuttle": {
     "Hopper": {
-      "RabbitMQ": {
-        "local": {
-          "Host": "localhost",
-          "Username": "shuttle",
-          "Password": "shuttle!"
-        }
-      },
       "Inbox": {
         "WorkTransportUri": "rabbitmq://local/access-server-inbox-work",
         "DeferredTransportUri": "rabbitmq://local/access-server-inbox-deferred",
@@ -902,6 +906,113 @@ Example using RabbitMQ instead of the default Azure Storage Queues:
 ```
 
 The web API's `MessageRoutes` URI must point at the same transport as the server's work queue.
+
+Any option may be overridden in the `Shuttle:Plugins:Shuttle.Hopper.{transport}:Options` section of the application's configuration, for example using an environment variable:
+
+```text
+Shuttle__Plugins__Shuttle.Hopper.RabbitMQ__Options__local__Password
+```
+
+The name contains dots, which Docker accepts but the `export` command of `bash` does not.
+
+#### Adding a transport
+
+The Docker images do not contain any transport. Each transport is available as an image that contains only its binaries, such as `shuttle/hopper-transport-azurestoragequeues`; see [Plugins](https://github.com/Shuttle/Shuttle.Hopper/blob/master/README.md#plugins) for all of them. The tag is the version of `Shuttle.Hopper`, and has to have the same major version as that used by Shuttle.Access, which is `24` for Shuttle.Access `13.0.0`.
+
+##### Docker
+
+The [`docker-compose.yml`](.package/docker-compose.yml) file includes the transport. To run the containers individually, copy the transport to a volume, which is used by both the server and the web API:
+
+```powershell
+docker run --rm -v access-plugins:/target shuttle/hopper-transport-azurestoragequeues:24.0.0-rc.1
+```
+
+Then specify the volume, and the settings file of the transport, for each container:
+
+```powershell
+docker run -d --name access-server -e "CONFIGURATION_FOLDER=/configuration" -e "PLUGINS_FOLDER=/plugins" -v "access-plugins:/plugins:ro" -v "{folder}/server-appsettings.json:/configuration/appsettings.json:ro" -v "{folder}/Shuttle.Hopper.AzureStorageQueues.settings.json:/configuration/Shuttle.Hopper.AzureStorageQueues.settings.json:ro" shuttle/access-server:{version}
+```
+
+Run the transport image again, and restart the containers, to use another version of the transport.
+
+##### Azure Container Apps
+
+An init container copies the transport to a volume that only exists for the replica, and the settings files are mounted from secrets. The same applies to the web API:
+
+```bicep
+template: {
+  initContainers: [
+    {
+      name: 'transport'
+      image: transportImage
+      volumeMounts: [
+        { volumeName: 'plugins', mountPath: '/target' }
+      ]
+    }
+  ]
+  containers: [
+    {
+      name: 'access-server'
+      image: accessServerImage
+      env: [
+        { name: 'CONFIGURATION_FOLDER', value: '/configuration' }
+        { name: 'PLUGINS_FOLDER', value: '/plugins' }
+      ]
+      volumeMounts: [
+        { volumeName: 'plugins', mountPath: '/plugins' }
+        { volumeName: 'configuration', mountPath: '/configuration' }
+      ]
+    }
+  ]
+  volumes: [
+    { name: 'plugins', storageType: 'EmptyDir' }
+    {
+      name: 'configuration'
+      storageType: 'Secret'
+      secrets: [
+        { secretRef: 'appsettings', path: 'appsettings.json' }
+        { secretRef: 'transport-settings', path: 'Shuttle.Hopper.AzureStorageQueues.settings.json' }
+      ]
+    }
+  ]
+}
+```
+
+##### Custom image
+
+The transport may also be included in an image that is based on that of Shuttle.Access, in which case `PLUGINS_FOLDER` is not required:
+
+```dockerfile
+FROM shuttle/access-server:{version}
+
+COPY --from=shuttle/hopper-transport-azurestoragequeues:24.0.0-rc.1 /plugins/ /opt/shuttle.access.server/plugins/
+```
+
+The folder for the web API is `/opt/shuttle.access.webapi/plugins/`.
+
+##### Other transports
+
+A transport that does not have an image is downloaded using the [`get-plugin.ps1`](.package/get-plugin.ps1) script, which requires PowerShell, the .NET SDK and access to the NuGet sources. The folder that it creates may be mounted, or copied to a custom image:
+
+```powershell
+./get-plugin.ps1 -Package {package} -Version {version} -Runtime linux-x64
+```
+
+#### Development
+
+The launch profiles, and the integration tests, use the `plugins` folder in the root of the repository, which is not under source control. The `AzureStorageQueues` transport is active by default, so it has to be downloaded before the applications or integration tests are run, and again when its version changes:
+
+```powershell
+./.package/get-plugin.ps1 -Package Shuttle.Hopper.AzureStorageQueues -Version 24.0.0-rc.1
+```
+
+To use RabbitMQ instead, download `Shuttle.Hopper.RabbitMQ`, rename `Shuttle.Hopper.RabbitMQ.settings.inactive.json` in both projects to `Shuttle.Hopper.RabbitMQ.settings.json`, and use the `rabbitmq` URIs in `appsettings.json` and `appsettings.Development.json`. The `Shuttle.Hopper.AzureStorageQueues.settings.json` files may be renamed in the same way when that transport is not required.
+
+#### Upgrading the transports to 13.0.0
+
+The `Shuttle:Hopper:AzureStorageQueues` and `Shuttle:Hopper:RabbitMQ` sections of `appsettings.json` are no longer used, nor is the connection string with the name of an Azure Storage Queues transport. Move these to the settings file of the transport, and any overrides, such as user secrets, to `Shuttle:Plugins:Shuttle.Hopper.{transport}:Options`. The applications do not start without a settings file.
+
+The Docker images do not contain any transport, so at least one has to be [added](#adding-a-transport).
 
 ### `Shuttle:Access` — shared (`Shuttle.Access`)
 

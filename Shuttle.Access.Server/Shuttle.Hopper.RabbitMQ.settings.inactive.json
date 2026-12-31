@@ -1,0 +1,10 @@
+{
+  "Options": {
+    ".": {
+      "Host": "localhost",
+      "VirtualHost": "/",
+      "Username": "guest",
+      "Password": "guest"
+    }
+  }
+}

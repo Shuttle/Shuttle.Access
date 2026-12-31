@@ -7,8 +7,10 @@
     <File Path=".package/dockerfile-linux-sqlserver-demo" />
     <File Path=".package/dockerfile-server" />
     <File Path=".package/dockerfile-webapi" />
+    <File Path=".package/get-plugin.ps1" />
     <File Path=".package/package.msbuild" />
     <File Path=".package/server-appsettings.json" />
+    <File Path=".package/Shuttle.Hopper.AzureStorageQueues.settings.json" />
     <File Path=".package/webapi-appsettings.json" />
   </Folder>
   <Folder Name="/.scripts/">
