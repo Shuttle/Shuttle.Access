@@ -83,6 +83,43 @@ public class TenantsFixture
         factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
     }
 
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(0, false)]
+    [TestCase(3, false)]
+    public async Task Should_only_be_able_to_set_a_defined_tenant_status_async(int status, bool isDefined)
+    {
+        var factory = new FixtureWebApplicationFactory();
+
+        var response = await factory.GetAccessClient().Tenants.SetStatusAsync(Guid.NewGuid(), new()
+        {
+            Status = status
+        });
+
+        Assert.That(response.StatusCode, Is.EqualTo(isDefined ? HttpStatusCode.Accepted : HttpStatusCode.BadRequest));
+
+        factory.Bus.Verify(m => m.SendAsync(It.Is<SetTenantStatus>(message => message.Status == status), null, It.IsAny<CancellationToken>()), isDefined ? Times.Once : Times.Never);
+    }
+
+    [Test]
+    public async Task Should_not_be_able_to_register_tenant_with_an_undefined_status_async()
+    {
+        var factory = new FixtureWebApplicationFactory();
+
+        factory.IdentityQuery.Setup(m => m.CountAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromResult(1));
+
+        var response = await factory.GetAccessClient().Tenants.RegisterAsync(new()
+        {
+            Name = "tenant",
+            AdministratorIdentityName = "identity-name",
+            Status = 0
+        });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<RegisterTenant>(), null, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Test]
     public async Task Should_not_be_able_to_set_tenant_status_outside_the_system_tenant_async()
     {

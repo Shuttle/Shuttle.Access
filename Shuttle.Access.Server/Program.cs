@@ -60,6 +60,7 @@ internal class Program
                 services
                     .AddSingleton<IConfiguration>(configuration)
                     .AddSingleton<IKeepAliveContext, KeepAliveContext>()
+                    .AddSingleton<IEventSubscriptionPolicy, EventSubscriptionPolicy>()
                     .AddOptions<ServerOptions>().Bind(configuration.GetSection(ServerOptions.SectionName))
                     .Services
                     .AddSingleton<IValidateOptions<AccessOptions>, AccessOptionsEnvironmentValidator>()

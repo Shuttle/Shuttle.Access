@@ -89,6 +89,11 @@ public static class TenantEndpoints
 
     private static async Task<IResult> PatchStatus(Guid id, [FromBody] SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
+        if (!Enum.IsDefined((TenantStatus)message.Status))
+        {
+            return Results.BadRequest($"The tenant status '{message.Status}' is invalid.");
+        }
+
         await messageDispatcher.DispatchAsync(
             () => sessionContext.Audit(new SetTenantStatus
             {
@@ -103,6 +108,11 @@ public static class TenantEndpoints
 
     private static async Task<IResult> Post([FromBody] RegisterTenant message, ISessionContext sessionContext, IIdentityQuery identityQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
+        if (!Enum.IsDefined((TenantStatus)message.Status))
+        {
+            return Results.BadRequest($"The tenant status '{message.Status}' is invalid.");
+        }
+
         if (await identityQuery.CountAsync(new Query.Identity.Specification().WithName(message.AdministratorIdentityName), cancellationToken) == 0)
         {
             return Results.BadRequest($"Could not find an identity with name '{message.AdministratorIdentityName}'.");

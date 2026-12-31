@@ -6,7 +6,7 @@ public class SetTenantStatus(Guid id, TenantStatus status, Guid auditTenantId, s
     : IAuditInformation
 {
     public Guid Id { get; } = Guard.AgainstEmpty(id);
-    public TenantStatus Status { get; } = status;
+    public TenantStatus Status { get; } = Guard.AgainstUndefinedEnum<TenantStatus>(status);
     public Guid AuditTenantId { get; } = Guard.AgainstEmpty(auditTenantId);
     public string AuditIdentityName { get; } = Guard.AgainstEmpty(auditIdentityName);
 }
