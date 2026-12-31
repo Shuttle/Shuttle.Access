@@ -3,7 +3,6 @@ using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.WebApi.Contracts.v1;
-using Shuttle.Contract;
 
 namespace Shuttle.Access.WebApi;
 

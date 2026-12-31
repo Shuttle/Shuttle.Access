@@ -4,16 +4,25 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
-using Shuttle.Access.Messages.v1;
 using Shuttle.Access.Query;
 using Shuttle.Access.SqlServer;
 using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Contract;
 using Shuttle.Mediator;
 using ActivateIdentity = Shuttle.Access.WebApi.Contracts.v1.ActivateIdentity;
+using AddIdentityAlternateName = Shuttle.Access.Messages.v1.AddIdentityAlternateName;
 using ChangePassword = Shuttle.Access.WebApi.Contracts.v1.ChangePassword;
+using PromoteIdentityAlternateName = Shuttle.Access.Messages.v1.PromoteIdentityAlternateName;
 using RegisterIdentity = Shuttle.Access.WebApi.Contracts.v1.RegisterIdentity;
+using RemoveIdentity = Shuttle.Access.Messages.v1.RemoveIdentity;
+using RemoveIdentityAlternateName = Shuttle.Access.Messages.v1.RemoveIdentityAlternateName;
+using RemoveIdentityExternalLogin = Shuttle.Access.Messages.v1.RemoveIdentityExternalLogin;
 using ResetPassword = Shuttle.Access.WebApi.Contracts.v1.ResetPassword;
+using SetIdentityDescription = Shuttle.Access.Messages.v1.SetIdentityDescription;
+using SetIdentityName = Shuttle.Access.Messages.v1.SetIdentityName;
+using SetIdentityRoleStatus = Shuttle.Access.Messages.v1.SetIdentityRoleStatus;
+using SetIdentitySignInMethods = Shuttle.Access.Messages.v1.SetIdentitySignInMethods;
+using SetIdentityTenantStatus = Shuttle.Access.Messages.v1.SetIdentityTenantStatus;
 
 namespace Shuttle.Access.WebApi;
 
@@ -22,8 +31,45 @@ public static class IdentityEndpoints
     private static async Task<IResult> Delete(Guid id, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RemoveIdentity { Id = id }),
+            () => sessionContext.Audit(new RemoveIdentity { Id = id }),
             () => new Application.RemoveIdentity(id, sessionContext.TenantId, sessionContext.Session.IdentityName));
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> DeleteAlternateName(Guid id, string name, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    {
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new RemoveIdentityAlternateName
+            {
+                Id = id,
+                Name = name
+            }),
+            () => new Application.RemoveIdentityAlternateName(id, name, sessionContext.TenantId, sessionContext.Session.IdentityName));
+
+        return Results.Accepted();
+    }
+
+    /// <remarks>
+    ///     The login is given in the query (`method`, `provider`, `subject`), since a provider may be the URI of an issuer.
+    /// </remarks>
+    private static async Task<IResult> DeleteExternalLogin(Guid id, [FromQuery] int method, [FromQuery] string provider, [FromQuery] string subject, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        if (!((IdentitySignInMethods)method).IsExternal() || string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(subject))
+        {
+            return Results.BadRequest();
+        }
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new RemoveIdentityExternalLogin
+            {
+                Id = id,
+                Method = method,
+                Provider = provider,
+                Subject = subject
+            }),
+            () => new Application.RemoveIdentityExternalLogin(id, (IdentitySignInMethods)method, provider, subject, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            cancellationToken);
 
         return Results.Accepted();
     }
@@ -245,7 +291,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> PatchAlternateNamePromotion(Guid id, [FromBody] PromoteAlternateName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.PromoteIdentityAlternateName
+            () => sessionContext.Audit(new PromoteIdentityAlternateName
             {
                 Id = id,
                 Name = message.Name,
@@ -259,7 +305,7 @@ public static class IdentityEndpoints
     private static async Task<IResult> PatchDescription(Guid id, [FromBody] SetDescription message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetIdentityDescription
+            () => sessionContext.Audit(new SetIdentityDescription
             {
                 Id = id,
                 Description = message.Description
@@ -269,86 +315,15 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> PatchSignInMethods(Guid id, [FromBody] SetSignInMethods message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
-    {
-        var signInMethods = (IdentitySignInMethods)Guard.AgainstNull(message).SignInMethods;
-
-        if (!signInMethods.IsValid())
-        {
-            return Results.BadRequest(string.Format(Access.Resources.SignInMethodsInvalidException, message.SignInMethods));
-        }
-
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetIdentitySignInMethods
-            {
-                Id = id,
-                SignInMethods = message.SignInMethods
-            }),
-            () => new Application.SetIdentitySignInMethods(id, signInMethods, sessionContext.TenantId, sessionContext.Session.IdentityName),
-            cancellationToken);
-
-        return Results.Accepted();
-    }
-
-    /// <remarks>
-    ///     The login is given in the query (`method`, `provider`, `subject`), since a provider may be the URI of an issuer.
-    /// </remarks>
-    private static async Task<IResult> DeleteExternalLogin(Guid id, [FromQuery] int method, [FromQuery] string provider, [FromQuery] string subject, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
-    {
-        if (!((IdentitySignInMethods)method).IsExternal() || string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(subject))
-        {
-            return Results.BadRequest();
-        }
-
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RemoveIdentityExternalLogin
-            {
-                Id = id,
-                Method = method,
-                Provider = provider,
-                Subject = subject
-            }),
-            () => new Application.RemoveIdentityExternalLogin(id, (IdentitySignInMethods)method, provider, subject, sessionContext.TenantId, sessionContext.Session.IdentityName),
-            cancellationToken);
-
-        return Results.Accepted();
-    }
-
     private static async Task<IResult> PatchName(Guid id, [FromBody] SetName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetIdentityName
+            () => sessionContext.Audit(new SetIdentityName
             {
                 Id = id,
                 Name = message.Name
             }),
             () => new Application.SetIdentityName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
-
-        return Results.Accepted();
-    }
-
-    private static async Task<IResult> DeleteAlternateName(Guid id, string name, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
-    {
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RemoveIdentityAlternateName
-            {
-                Id = id,
-                Name = name
-            }),
-            () => new Application.RemoveIdentityAlternateName(id, name, sessionContext.TenantId, sessionContext.Session.IdentityName));
-
-        return Results.Accepted();
-    }
-
-    private static async Task<IResult> PostAlternateName(Guid id, [FromBody] AddAlternateName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
-    {
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.AddIdentityAlternateName
-            {
-                Id = id,
-                Name = message.Name
-            }),
-            () => new Application.AddIdentityAlternateName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
 
         return Results.Accepted();
     }
@@ -393,9 +368,9 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> PatchRoleStatus(Guid id, Guid roleId, [FromBody] SetActiveStatus message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IMediator mediator, IRoleQuery roleQuery, IIdentityQuery identityQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
-        var identity = (await identityQuery.FindAsync(new Query.Identity.Specification().AddId(id).IncludeTenants(), cancellationToken: cancellationToken)).GuardAgainstRecordNotFound(id);
+        var identity = (await identityQuery.FindAsync(new Query.Identity.Specification().AddId(id).IncludeTenants(), cancellationToken)).GuardAgainstRecordNotFound(id);
 
-        var role = (await roleQuery.FindAsync(new Query.Role.Specification().AddId(roleId), cancellationToken: cancellationToken)).GuardAgainstRecordNotFound(roleId);
+        var role = (await roleQuery.FindAsync(new Query.Role.Specification().AddId(roleId), cancellationToken)).GuardAgainstRecordNotFound(roleId);
 
         if (identity.Tenants.All(e => e.Id != role.TenantId))
         {
@@ -422,7 +397,7 @@ public static class IdentityEndpoints
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetIdentityRoleStatus
+            () => sessionContext.Audit(new SetIdentityRoleStatus
             {
                 IdentityId = id,
                 RoleId = roleId,
@@ -434,10 +409,31 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
+    private static async Task<IResult> PatchSignInMethods(Guid id, [FromBody] SetSignInMethods message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        var signInMethods = (IdentitySignInMethods)Guard.AgainstNull(message).SignInMethods;
+
+        if (!signInMethods.IsValid())
+        {
+            return Results.BadRequest(string.Format(Resources.SignInMethodsInvalidException, message.SignInMethods));
+        }
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new SetIdentitySignInMethods
+            {
+                Id = id,
+                SignInMethods = message.SignInMethods
+            }),
+            () => new Application.SetIdentitySignInMethods(id, signInMethods, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            cancellationToken);
+
+        return Results.Accepted();
+    }
+
     private static async Task<IResult> PatchTenantStatus(Guid id, Guid tenantId, [FromBody] SetActiveStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetIdentityTenantStatus
+            () => sessionContext.Audit(new SetIdentityTenantStatus
             {
                 IdentityId = id,
                 TenantId = tenantId,
@@ -492,12 +488,12 @@ public static class IdentityEndpoints
 
         if (!signInMethods.IsValid())
         {
-            return Results.BadRequest(string.Format(Access.Resources.SignInMethodsInvalidException, message.SignInMethods));
+            return Results.BadRequest(string.Format(Resources.SignInMethodsInvalidException, message.SignInMethods));
         }
 
         if (!string.IsNullOrWhiteSpace(message.Password) && !signInMethods.Allows(IdentitySignInMethods.Password))
         {
-            return Results.BadRequest(string.Format(Access.Resources.PasswordSignInNotAllowedException, message.Name));
+            return Results.BadRequest(string.Format(Resources.PasswordSignInNotAllowedException, message.Name));
         }
 
         // the caller may supply the id, so that it may use the same id for its own records of the identity
@@ -524,6 +520,19 @@ public static class IdentityEndpoints
                 .AddTenantIds(tenantIds)
                 .WithSignInMethods(signInMethods),
             cancellationToken);
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> PostAlternateName(Guid id, [FromBody] AddAlternateName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    {
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new AddIdentityAlternateName
+            {
+                Id = id,
+                Name = message.Name
+            }),
+            () => new Application.AddIdentityAlternateName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
 
         return Results.Accepted();
     }

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Access.Query;
+using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Mediator;
 
 namespace Shuttle.Access.WebApi;
@@ -26,7 +27,7 @@ public static class SubscriptionEndpoints
             : Results.NotFound();
     }
 
-    private static Contracts.v1.Subscription Map(Query.EventSubscription subscription)
+    private static Subscription Map(EventSubscription subscription)
     {
         return new()
         {
@@ -65,12 +66,12 @@ public static class SubscriptionEndpoints
         return app;
     }
 
-    private static async Task<IResult> Post([FromBody] Contracts.v1.RegisterSubscriptions message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> Post([FromBody] RegisterSubscriptions message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         return await TenantAccessEndpoints.SendAsync(mediator, new RegisterEventSubscriptions(sessionContext.Session.IdentityId, message.InboxWorkTransportUri, message.MessageTypes ?? []), cancellationToken);
     }
 
-    private static async Task<IResult> PostSearch([FromBody] Contracts.v1.Subscription.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IEventSubscriptionQuery eventSubscriptionQuery, CancellationToken cancellationToken)
+    private static async Task<IResult> PostSearch([FromBody] Subscription.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IEventSubscriptionQuery eventSubscriptionQuery, CancellationToken cancellationToken)
     {
         if (!TryGetIdentityId(sessionContext, accessOptions.Value, AccessPermissions.Subscriptions.View, out var identityId))
         {
@@ -88,7 +89,7 @@ public static class SubscriptionEndpoints
             return Results.Forbid();
         }
 
-        var search = new Query.EventSubscription.Specification();
+        var search = new EventSubscription.Specification();
 
         if ((identityId ?? specification.IdentityId) is { } id)
         {

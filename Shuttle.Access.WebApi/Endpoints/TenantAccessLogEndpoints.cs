@@ -2,18 +2,19 @@ using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
+using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Mediator;
 
 namespace Shuttle.Access.WebApi;
 
 /// <summary>
-///     Decides on access to the data of a tenant, and keeps the log of it.  There is no endpoint to change or delete an entry.
+///     Decides on access to the data of a tenant, and keeps the log of it.  There is no endpoint to change or delete an
+///     entry.
 /// </summary>
 public static class TenantAccessLogEndpoints
 {
-    private static Contracts.v1.TenantAccessLog Map(Query.TenantAccessLog entry)
+    private static TenantAccessLog Map(Query.TenantAccessLog entry)
     {
         return new()
         {
@@ -63,9 +64,9 @@ public static class TenantAccessLogEndpoints
         return app;
     }
 
-    private static async Task<IResult> PostAuthorize([FromBody] Contracts.v1.AuthorizeTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostAuthorize([FromBody] AuthorizeTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
-        var authorize = new AuthorizeTenantAccess(sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, message.Application, message.Operation, (TenantAccessType)message.Access)
+        var authorize = new Application.AuthorizeTenantAccess(sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, message.Application, message.Operation, (TenantAccessType)message.Access)
         {
             Scope = message.Scope,
             IsGrantRequired = message.IsGrantRequired,
@@ -88,12 +89,12 @@ public static class TenantAccessLogEndpoints
         });
     }
 
-    private static async Task<IResult> PostRecords(Guid logId, [FromBody] Contracts.v1.AddTenantAccessRecords message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostRecords(Guid logId, [FromBody] AddTenantAccessRecords message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
-        return await TenantAccessEndpoints.SendAsync(mediator, new AddTenantAccessRecords(logId, sessionContext.Session.IdentityId, message.RecordIds), cancellationToken);
+        return await TenantAccessEndpoints.SendAsync(mediator, new Application.AddTenantAccessRecords(logId, sessionContext.Session.IdentityId, message.RecordIds), cancellationToken);
     }
 
-    private static async Task<IResult> PostSearch([FromBody] Contracts.v1.TenantAccessLog.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantAccessLogQuery tenantAccessLogQuery, CancellationToken cancellationToken)
+    private static async Task<IResult> PostSearch([FromBody] TenantAccessLog.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantAccessLogQuery tenantAccessLogQuery, CancellationToken cancellationToken)
     {
         if (!TenantAccessEndpoints.TryGetApplicationIdentityId(sessionContext, accessOptions.Value, out var applicationIdentityId))
         {

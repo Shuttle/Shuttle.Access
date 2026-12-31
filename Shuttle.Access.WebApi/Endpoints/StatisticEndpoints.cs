@@ -9,19 +9,6 @@ namespace Shuttle.Access.WebApi;
 
 public static class StatisticEndpoints
 {
-    public static WebApplication MapStatisticEndpoints(this WebApplication app, ApiVersionSet versionSet)
-    {
-        var apiVersion1 = new ApiVersion(1, 0);
-
-        app.MapGet("/v{version:apiVersion}/statistics/dashboard", Get)
-            .WithTags("Statistics")
-            .RequireSession()
-            .WithApiVersionSet(versionSet)
-            .MapToApiVersion(apiVersion1);
-
-        return app;
-    }
-
     private static async Task<IResult> Get(AccessDbContext accessDbContext)
     {
         Guard.AgainstNull(accessDbContext);
@@ -34,5 +21,18 @@ public static class StatisticEndpoints
             SessionCount = await accessDbContext.Sessions.CountAsync(),
             TenantCount = await accessDbContext.Tenants.CountAsync()
         });
+    }
+
+    public static WebApplication MapStatisticEndpoints(this WebApplication app, ApiVersionSet versionSet)
+    {
+        var apiVersion1 = new ApiVersion(1, 0);
+
+        app.MapGet("/v{version:apiVersion}/statistics/dashboard", Get)
+            .WithTags("Statistics")
+            .RequireSession()
+            .WithApiVersionSet(versionSet)
+            .MapToApiVersion(apiVersion1);
+
+        return app;
     }
 }

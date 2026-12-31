@@ -1,8 +1,10 @@
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
-using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
+using Shuttle.Access.Messages.v1;
+using Shuttle.Access.WebApi.Contracts.v1;
+using RegisterTenant = Shuttle.Access.WebApi.Contracts.v1.RegisterTenant;
 
 namespace Shuttle.Access.WebApi;
 
@@ -11,8 +13,8 @@ public static class TenantEndpoints
     private static async Task<IResult> Delete(Guid id, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RemoveTenant { Id = id }),
-            () => new RemoveTenant(id, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => sessionContext.Audit(new RemoveTenant { Id = id }),
+            () => new Application.RemoveTenant(id, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
@@ -77,21 +79,21 @@ public static class TenantEndpoints
         return app;
     }
 
-    private static async Task<IResult> PatchStatus(Guid id, [FromBody] Contracts.v1.SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> PatchStatus(Guid id, [FromBody] SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetTenantStatus
+            () => sessionContext.Audit(new SetTenantStatus
             {
                 Id = id,
                 Status = message.Status
             }),
-            () => new SetTenantStatus(id, (TenantStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => new Application.SetTenantStatus(id, (TenantStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Post([FromBody] Contracts.v1.RegisterTenant message, ISessionContext sessionContext, IIdentityQuery identityQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> Post([FromBody] RegisterTenant message, ISessionContext sessionContext, IIdentityQuery identityQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         if (await identityQuery.CountAsync(new Query.Identity.Specification().WithName(message.AdministratorIdentityName), cancellationToken) == 0)
         {
@@ -110,7 +112,7 @@ public static class TenantEndpoints
                 AdministratorIdentityName = message.AdministratorIdentityName,
                 AccessAdministratorRoleId = accessAdministratorRoleId
             }),
-            () => new RegisterTenant(tenantId, message.Name, (TenantStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName)
+            () => new Application.RegisterTenant(tenantId, message.Name, (TenantStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName)
             {
                 AdministratorIdentityName = message.AdministratorIdentityName,
                 AccessAdministratorRoleId = accessAdministratorRoleId

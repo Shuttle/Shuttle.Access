@@ -4,7 +4,6 @@ using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http.Extensions;
-using Microsoft.Extensions.Primitives;
 using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server.AspNetCore;
@@ -312,6 +311,11 @@ public static class ConnectEndpoints
         return app;
     }
 
+    private static IResult SelectAccount(HttpContext httpContext)
+    {
+        return Results.Redirect($"{AuthorizationServerDefaults.SignInPath}?selectAccount=true&returnUrl={Uri.EscapeDataString(GetRequestUrl(httpContext, AuthorizePath))}");
+    }
+
     private static void SetScopes(ClaimsIdentity claimsIdentity, ImmutableArray<string> scopes)
     {
         claimsIdentity.SetScopes(scopes);
@@ -320,11 +324,6 @@ public static class ConnectEndpoints
         {
             claimsIdentity.SetResources(AccessScopes.Resource);
         }
-    }
-
-    private static IResult SelectAccount(HttpContext httpContext)
-    {
-        return Results.Redirect($"{AuthorizationServerDefaults.SignInPath}?selectAccount=true&returnUrl={Uri.EscapeDataString(GetRequestUrl(httpContext, AuthorizePath))}");
     }
 
     private static IResult SignIn(HttpContext httpContext)

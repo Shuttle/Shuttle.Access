@@ -2,8 +2,12 @@ using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
+using Shuttle.Access.Messages.v1;
+using Shuttle.Access.WebApi.Contracts.v1;
+using ClientRegistered = Shuttle.Access.WebApi.Contracts.v1.ClientRegistered;
+using RegisterClient = Shuttle.Access.WebApi.Contracts.v1.RegisterClient;
+using SetClientSecret = Shuttle.Access.WebApi.Contracts.v1.SetClientSecret;
 
 namespace Shuttle.Access.WebApi;
 
@@ -22,8 +26,8 @@ public static class ClientEndpoints
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetClientStatus { Id = id, Status = (int)ClientStatus.Removed }),
-            () => new SetClientStatus(id, ClientStatus.Removed, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => sessionContext.Audit(new SetClientStatus { Id = id, Status = (int)ClientStatus.Removed }),
+            () => new Application.SetClientStatus(id, ClientStatus.Removed, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
@@ -40,16 +44,11 @@ public static class ClientEndpoints
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RemoveClientRedirectUri { Id = id, Type = (int)type, Uri = value }),
-            () => new RemoveClientRedirectUri(id, type, value, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => sessionContext.Audit(new RemoveClientRedirectUri { Id = id, Type = (int)type, Uri = value }),
+            () => new Application.RemoveClientRedirectUri(id, type, value, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
-    }
-
-    private static List<string> GetRedirectUris(Query.Client client, ClientRedirectUriType type)
-    {
-        return type == ClientRedirectUriType.SignIn ? client.RedirectUris : client.PostLogoutRedirectUris;
     }
 
     private static async Task<Query.Client?> FindAsync(IClientQuery clientQuery, Guid id, CancellationToken cancellationToken)
@@ -74,6 +73,11 @@ public static class ClientEndpoints
         return await identityQuery.CountAsync(new Query.Identity.Specification().AddId(identityId.Value), cancellationToken) == 0
             ? $"Could not find an identity with id '{identityId.Value}'."
             : null;
+    }
+
+    private static List<string> GetRedirectUris(Query.Client client, ClientRedirectUriType type)
+    {
+        return type == ClientRedirectUriType.SignIn ? client.RedirectUris : client.PostLogoutRedirectUris;
     }
 
     private static Contracts.v1.Client Map(Query.Client client)
@@ -105,18 +109,6 @@ public static class ClientEndpoints
     }
 
     private static ClientConfiguration Map(Contracts.v1.ClientConfiguration configuration)
-    {
-        return new()
-        {
-            DisplayName = configuration.DisplayName,
-            IdentityId = configuration.IdentityId,
-            GrantTypes = configuration.GrantTypes,
-            Scopes = configuration.Scopes,
-            JsonWebKeySet = configuration.JsonWebKeySet
-        };
-    }
-
-    private static Messages.v1.ClientConfiguration MapMessage(ClientConfiguration configuration)
     {
         return new()
         {
@@ -168,7 +160,7 @@ public static class ClientEndpoints
             .MapToApiVersion(apiVersion1)
             .RequireSystemPermission(AccessPermissions.Clients.Manage);
 
-        app.MapPost("/v{version:apiVersion}/clients/{id:Guid}/redirect-uris", (Guid id, [FromBody] Contracts.v1.AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken) => PostRedirectUri(id, ClientRedirectUriType.SignIn, message, sessionContext, accessOptions, clientQuery, messageDispatcher, cancellationToken))
+        app.MapPost("/v{version:apiVersion}/clients/{id:Guid}/redirect-uris", (Guid id, [FromBody] AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken) => PostRedirectUri(id, ClientRedirectUriType.SignIn, message, sessionContext, accessOptions, clientQuery, messageDispatcher, cancellationToken))
             .WithTags("Clients")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
@@ -180,7 +172,7 @@ public static class ClientEndpoints
             .MapToApiVersion(apiVersion1)
             .RequireSystemPermission(AccessPermissions.Clients.Manage);
 
-        app.MapPost("/v{version:apiVersion}/clients/{id:Guid}/post-logout-redirect-uris", (Guid id, [FromBody] Contracts.v1.AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken) => PostRedirectUri(id, ClientRedirectUriType.PostLogout, message, sessionContext, accessOptions, clientQuery, messageDispatcher, cancellationToken))
+        app.MapPost("/v{version:apiVersion}/clients/{id:Guid}/post-logout-redirect-uris", (Guid id, [FromBody] AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken) => PostRedirectUri(id, ClientRedirectUriType.PostLogout, message, sessionContext, accessOptions, clientQuery, messageDispatcher, cancellationToken))
             .WithTags("Clients")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
@@ -201,7 +193,19 @@ public static class ClientEndpoints
         return app;
     }
 
-    private static async Task<IResult> PatchStatus(Guid id, [FromBody] Contracts.v1.SetStatus message, ISessionContext sessionContext, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static Messages.v1.ClientConfiguration MapMessage(ClientConfiguration configuration)
+    {
+        return new()
+        {
+            DisplayName = configuration.DisplayName,
+            IdentityId = configuration.IdentityId,
+            GrantTypes = configuration.GrantTypes,
+            Scopes = configuration.Scopes,
+            JsonWebKeySet = configuration.JsonWebKeySet
+        };
+    }
+
+    private static async Task<IResult> PatchStatus(Guid id, [FromBody] SetStatus message, ISessionContext sessionContext, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         var status = (ClientStatus)message.Status;
 
@@ -216,14 +220,14 @@ public static class ClientEndpoints
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetClientStatus { Id = id, Status = (int)status }),
-            () => new SetClientStatus(id, status, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => sessionContext.Audit(new SetClientStatus { Id = id, Status = (int)status }),
+            () => new Application.SetClientStatus(id, status, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Post([FromBody] Contracts.v1.RegisterClient message, ISessionContext sessionContext, IClientQuery clientQuery, IIdentityQuery identityQuery, IClientSecretGenerator clientSecretGenerator, IHashingService hashingService, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> Post([FromBody] RegisterClient message, ISessionContext sessionContext, IClientQuery clientQuery, IIdentityQuery identityQuery, IClientSecretGenerator clientSecretGenerator, IHashingService hashingService, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined((ClientType)message.ClientType) || !Enum.IsDefined((ClientApplicationType)message.ApplicationType) || !Enum.IsDefined((ClientConsentType)message.ConsentType))
         {
@@ -280,14 +284,14 @@ public static class ClientEndpoints
                 SecretHash = secretHash,
                 SecretExpiresAt = message.SecretExpiresAt
             }),
-            () => new RegisterClient(id, message.ClientId, clientType, applicationType, consentType, configuration, sessionContext.TenantId, sessionContext.Session.IdentityName)
+            () => new Application.RegisterClient(id, message.ClientId, clientType, applicationType, consentType, configuration, sessionContext.TenantId, sessionContext.Session.IdentityName)
             {
                 SecretHash = secretHash,
                 SecretExpiresAt = message.SecretExpiresAt
             },
             cancellationToken);
 
-        return Results.Accepted($"/v1/clients/{id}", new Contracts.v1.ClientRegistered
+        return Results.Accepted($"/v1/clients/{id}", new ClientRegistered
         {
             Id = id,
             Secret = secret,
@@ -295,46 +299,7 @@ public static class ClientEndpoints
         });
     }
 
-    private static async Task<IResult> PostSecret(Guid id, [FromBody] Contracts.v1.SetClientSecret message, ISessionContext sessionContext, IClientQuery clientQuery, IClientSecretGenerator clientSecretGenerator, IHashingService hashingService, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
-    {
-        var client = await FindAsync(clientQuery, id, cancellationToken);
-
-        if (client == null)
-        {
-            return Results.NotFound();
-        }
-
-        if (client.ClientType != ClientType.Confidential)
-        {
-            return Results.BadRequest(Access.Resources.ClientPublicCredentialNotAllowed);
-        }
-
-        if (message.ExpiresAt.HasValue && message.ExpiresAt.Value <= DateTimeOffset.UtcNow)
-        {
-            return Results.BadRequest(Access.Resources.ClientSecretExpiresAtInvalid);
-        }
-
-        var secret = clientSecretGenerator.Generate();
-        var secretHash = hashingService.HashPassword(secret);
-
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetClientSecret
-            {
-                Id = id,
-                SecretHash = secretHash,
-                ExpiresAt = message.ExpiresAt
-            }),
-            () => new SetClientSecret(id, secretHash, message.ExpiresAt, sessionContext.TenantId, sessionContext.Session.IdentityName),
-            cancellationToken);
-
-        return Results.Ok(new Contracts.v1.ClientSecret
-        {
-            Secret = secret,
-            ExpiresAt = message.ExpiresAt
-        });
-    }
-
-    private static async Task<IResult> PostRedirectUri(Guid id, ClientRedirectUriType type, Contracts.v1.AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> PostRedirectUri(Guid id, ClientRedirectUriType type, AddRedirectUri message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IClientQuery clientQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         var client = await FindAsync(clientQuery, id, cancellationToken);
 
@@ -353,15 +318,54 @@ public static class ClientEndpoints
 
         if (GetRedirectUris(client, type).Contains(uri, StringComparer.Ordinal))
         {
-            return Results.Conflict(string.Format(Access.Resources.ClientRedirectUriExistsException, client.ClientId, uri));
+            return Results.Conflict(string.Format(Resources.ClientRedirectUriExistsException, client.ClientId, uri));
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.AddClientRedirectUri { Id = id, Type = (int)type, Uri = uri }),
-            () => new AddClientRedirectUri(id, type, uri, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => sessionContext.Audit(new AddClientRedirectUri { Id = id, Type = (int)type, Uri = uri }),
+            () => new Application.AddClientRedirectUri(id, type, uri, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();
+    }
+
+    private static async Task<IResult> PostSecret(Guid id, [FromBody] SetClientSecret message, ISessionContext sessionContext, IClientQuery clientQuery, IClientSecretGenerator clientSecretGenerator, IHashingService hashingService, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        var client = await FindAsync(clientQuery, id, cancellationToken);
+
+        if (client == null)
+        {
+            return Results.NotFound();
+        }
+
+        if (client.ClientType != ClientType.Confidential)
+        {
+            return Results.BadRequest(Resources.ClientPublicCredentialNotAllowed);
+        }
+
+        if (message.ExpiresAt.HasValue && message.ExpiresAt.Value <= DateTimeOffset.UtcNow)
+        {
+            return Results.BadRequest(Resources.ClientSecretExpiresAtInvalid);
+        }
+
+        var secret = clientSecretGenerator.Generate();
+        var secretHash = hashingService.HashPassword(secret);
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new Messages.v1.SetClientSecret
+            {
+                Id = id,
+                SecretHash = secretHash,
+                ExpiresAt = message.ExpiresAt
+            }),
+            () => new Application.SetClientSecret(id, secretHash, message.ExpiresAt, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            cancellationToken);
+
+        return Results.Ok(new ClientSecret
+        {
+            Secret = secret,
+            ExpiresAt = message.ExpiresAt
+        });
     }
 
     private static async Task<IResult> PutConfiguration(Guid id, [FromBody] Contracts.v1.ClientConfiguration message, ISessionContext sessionContext, IClientQuery clientQuery, IIdentityQuery identityQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
@@ -389,12 +393,12 @@ public static class ClientEndpoints
         }
 
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetClientConfiguration
+            () => sessionContext.Audit(new SetClientConfiguration
             {
                 Id = id,
                 Configuration = MapMessage(configuration)
             }),
-            () => new SetClientConfiguration(id, configuration, sessionContext.TenantId, sessionContext.Session.IdentityName),
+            () => new Application.SetClientConfiguration(id, configuration, sessionContext.TenantId, sessionContext.Session.IdentityName),
             cancellationToken);
 
         return Results.Accepted();

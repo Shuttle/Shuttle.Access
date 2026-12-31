@@ -1,15 +1,13 @@
-﻿using Asp.Versioning;
+﻿using System.Text.Json;
+using Asp.Versioning;
 using Asp.Versioning.Builder;
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Access.Messages.v1;
 using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Contract;
-using Shuttle.Mediator;
 using Shuttle.OAuth;
-using SessionRequest = Shuttle.Access.Application.SessionRequest;
 
 namespace Shuttle.Access.WebApi;
 
@@ -118,7 +116,7 @@ public static class OAuthEndpoints
 
         // a forbidden sign-in is reported in the same way as any other refused session request
         return Results.Ok(signIn.Forbidden
-            ? new SessionResponse { Result = SessionRequestResult.Forbidden.ToString() }
+            ? new() { Result = SessionRequestResult.Forbidden.ToString() }
             : signIn.SessionRequest!.GetSessionResponse(signIn.RegistrationRequested));
     }
 

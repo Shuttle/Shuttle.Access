@@ -5,13 +5,22 @@ using Microsoft.Extensions.Options;
 using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Access.Query;
+using Shuttle.Access.WebApi.Contracts.v1;
 using Shuttle.Mediator;
+using ApproveTenantAccess = Shuttle.Access.WebApi.Contracts.v1.ApproveTenantAccess;
+using GrantTenantAccess = Shuttle.Access.WebApi.Contracts.v1.GrantTenantAccess;
+using RegisterTenantAccessScopes = Shuttle.Access.WebApi.Contracts.v1.RegisterTenantAccessScopes;
+using RequestEmergencyTenantAccess = Shuttle.Access.WebApi.Contracts.v1.RequestEmergencyTenantAccess;
+using RequestTenantAccess = Shuttle.Access.WebApi.Contracts.v1.RequestTenantAccess;
+using ReviewEmergencyTenantAccess = Shuttle.Access.WebApi.Contracts.v1.ReviewEmergencyTenantAccess;
 
 namespace Shuttle.Access.WebApi;
 
 /// <summary>
-///     Access to the data of a tenant that is given for a limited time.  An application acts as itself, and states for whom;
-///     it only has to do with the scopes that it has registered.  Every change is processed directly rather than on the bus,
+///     Access to the data of a tenant that is given for a limited time.  An application acts as itself, and states for
+///     whom;
+///     it only has to do with the scopes that it has registered.  Every change is processed directly rather than on the
+///     bus,
 ///     whatever the consistency mode, so that whoever made it knows whether it succeeded.
 /// </summary>
 public static class TenantAccessEndpoints
@@ -90,7 +99,7 @@ public static class TenantAccessEndpoints
         };
     }
 
-    private static TenantAccessDetails MapDetails(Contracts.v1.GrantTenantAccess message)
+    private static TenantAccessDetails MapDetails(GrantTenantAccess message)
     {
         return new(message.TicketReference, message.Reason, message.Scopes, message.IsWriteAllowed, message.DurationHours);
     }
@@ -136,50 +145,50 @@ public static class TenantAccessEndpoints
         }
     }
 
-    private static async Task<IResult> Post([FromBody] Contracts.v1.GrantTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> Post([FromBody] GrantTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new GrantTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
+        return await SendAsync(mediator, new Application.GrantTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new TenantAccessGrantIdentifier { Id = id });
     }
 
-    private static async Task<IResult> PostActivate(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostActivate(Guid id, [FromBody] TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         return await SendAsync(mediator, new ActivateEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
-    private static async Task<IResult> PostApprove(Guid id, [FromBody] Contracts.v1.ApproveTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostApprove(Guid id, [FromBody] ApproveTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
-        return await SendAsync(mediator, new ApproveTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.Scopes, message.IsWriteAllowed, message.DurationHours, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+        return await SendAsync(mediator, new Application.ApproveTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.Scopes, message.IsWriteAllowed, message.DurationHours, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
-    private static async Task<IResult> PostDecline(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostDecline(Guid id, [FromBody] TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         return await SendAsync(mediator, new DeclineTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
-    private static async Task<IResult> PostEmergency([FromBody] Contracts.v1.RequestEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostEmergency([FromBody] RequestEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new RequestEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), (EmergencyAccessCategory)message.Category, message.LegalBasis, message.LegalBasisConfirmedBy, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
+        return await SendAsync(mediator, new Application.RequestEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), (EmergencyAccessCategory)message.Category, message.LegalBasis, message.LegalBasisConfirmedBy, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new TenantAccessGrantIdentifier { Id = id });
     }
 
-    private static async Task<IResult> PostReleaseNotification(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostReleaseNotification(Guid id, [FromBody] TenantAccessGrantDecision message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         return await SendAsync(mediator, new ReleaseTenantAccessNotification(id, sessionContext.Session.IdentityId, message.IdentityId ?? Guid.Empty, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
-    private static async Task<IResult> PostRequest([FromBody] Contracts.v1.RequestTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostRequest([FromBody] RequestTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
 
-        return await SendAsync(mediator, new RequestTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new Contracts.v1.TenantAccessGrantIdentifier { Id = id });
+        return await SendAsync(mediator, new Application.RequestTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, message.TenantId, MapDetails(message), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken, () => new TenantAccessGrantIdentifier { Id = id });
     }
 
-    private static async Task<IResult> PostReview(Guid id, [FromBody] Contracts.v1.ReviewEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostReview(Guid id, [FromBody] ReviewEmergencyTenantAccess message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
-        return await SendAsync(mediator, new ReviewEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, (EmergencyAccessReviewOutcome)message.Outcome, message.Notes, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+        return await SendAsync(mediator, new Application.ReviewEmergencyTenantAccess(id, sessionContext.Session.IdentityId, message.IdentityId, (EmergencyAccessReviewOutcome)message.Outcome, message.Notes, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
     private static async Task<IResult> PostReviewAlert(Guid id, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
@@ -188,7 +197,7 @@ public static class TenantAccessEndpoints
     }
 
     // An application revokes access on behalf of someone; someone with the permission to manage grants does so directly.
-    private static async Task<IResult> PostRevoke(Guid id, [FromBody] Contracts.v1.TenantAccessGrantDecision message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostRevoke(Guid id, [FromBody] TenantAccessGrantDecision message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IMediator mediator, CancellationToken cancellationToken)
     {
         var session = sessionContext.Session;
 
@@ -200,9 +209,9 @@ public static class TenantAccessEndpoints
         return await SendAsync(mediator, new RevokeTenantAccess(id, message.IdentityId.HasValue ? session.IdentityId : null, message.IdentityId ?? session.IdentityId, sessionContext.TenantId, session.IdentityName), cancellationToken);
     }
 
-    private static async Task<IResult> PostScopes([FromBody] Contracts.v1.RegisterTenantAccessScopes message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
+    private static async Task<IResult> PostScopes([FromBody] RegisterTenantAccessScopes message, ISessionContext sessionContext, IMediator mediator, CancellationToken cancellationToken)
     {
-        return await SendAsync(mediator, new RegisterTenantAccessScopes(sessionContext.Session.IdentityId, message.Scopes.Select(item => new TenantAccessScopeRegistration(item.Name, item.Description, item.IsWriteAvailable)).ToList(), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+        return await SendAsync(mediator, new Application.RegisterTenantAccessScopes(sessionContext.Session.IdentityId, message.Scopes.Select(item => new TenantAccessScopeRegistration(item.Name, item.Description, item.IsWriteAvailable)).ToList(), sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
     }
 
     private static async Task<IResult> PostSearch([FromBody] Contracts.v1.TenantAccessGrant.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantAccessGrantQuery tenantAccessGrantQuery, CancellationToken cancellationToken)

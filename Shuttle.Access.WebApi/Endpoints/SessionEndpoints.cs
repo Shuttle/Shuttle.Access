@@ -1,4 +1,5 @@
-﻿using Asp.Versioning;
+﻿using System.Transactions;
+using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -9,7 +10,6 @@ using Shuttle.Access.Query;
 using Shuttle.Contract;
 using Shuttle.Hopper;
 using Shuttle.Mediator;
-using System.Transactions;
 using Session = Shuttle.Access.Query.Session;
 
 namespace Shuttle.Access.WebApi;
@@ -59,34 +59,6 @@ public static class SessionEndpoints
         return Results.Ok();
     }
 
-    /// <summary>
-    ///     The active tenants of the caller's identity, for callers that did not register their session through
-    ///     `POST /v1/sessions` (which returns them), e.g. those signed in through the authorization server.
-    /// </summary>
-    private static async Task<IResult> GetSelfTenants(IIdentityQuery identityQuery, HttpContext httpContext, CancellationToken cancellationToken)
-    {
-        var sessionId = httpContext.FindSessionId();
-        var identityName = httpContext.FindIdentityName();
-
-        if (sessionId == null || string.IsNullOrWhiteSpace(identityName))
-        {
-            return Results.Unauthorized();
-        }
-
-        var identity = (await identityQuery.SearchAsync(new Query.Identity.Specification().WithName(identityName).IncludeTenants(), cancellationToken)).SingleOrDefault();
-
-        return Results.Ok((identity?.Tenants ?? [])
-            .Where(item => item.Status == TenantStatus.Active)
-            .Select(item => new Contracts.v1.Tenant
-            {
-                Id = item.Id,
-                Name = item.Name,
-                Status = (int)item.Status,
-                StatusName = item.Status.ToString()
-            })
-            .ToList());
-    }
-
     private static async Task<IResult> GetSelf(IOptions<AccessOptions> accessOptions, IHashingService hashingService, ISessionContext sessionContext, ISessionCache sessionCache, ISessionQuery sessionQuery, IMediator mediator, HttpContext httpContext, CancellationToken cancellationToken)
     {
         var identityName = httpContext.FindIdentityName();
@@ -102,7 +74,7 @@ public static class SessionEndpoints
 
         if (session == null)
         {
-            session = await sessionQuery.FindAsync(specification, cancellationToken: cancellationToken);
+            session = await sessionQuery.FindAsync(specification, cancellationToken);
 
             if (session != null)
             {
@@ -155,6 +127,34 @@ public static class SessionEndpoints
         sessionCache.Add(sessionRequest.Session);
 
         return Results.Ok(sessionRequest.Session.Map());
+    }
+
+    /// <summary>
+    ///     The active tenants of the caller's identity, for callers that did not register their session through
+    ///     `POST /v1/sessions` (which returns them), e.g. those signed in through the authorization server.
+    /// </summary>
+    private static async Task<IResult> GetSelfTenants(IIdentityQuery identityQuery, HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        var sessionId = httpContext.FindSessionId();
+        var identityName = httpContext.FindIdentityName();
+
+        if (sessionId == null || string.IsNullOrWhiteSpace(identityName))
+        {
+            return Results.Unauthorized();
+        }
+
+        var identity = (await identityQuery.SearchAsync(new Query.Identity.Specification().WithName(identityName).IncludeTenants(), cancellationToken)).SingleOrDefault();
+
+        return Results.Ok((identity?.Tenants ?? [])
+            .Where(item => item.Status == TenantStatus.Active)
+            .Select(item => new Contracts.v1.Tenant
+            {
+                Id = item.Id,
+                Name = item.Name,
+                Status = (int)item.Status,
+                StatusName = item.Status.ToString()
+            })
+            .ToList());
     }
 
     private static Session.Specification GetSpecification(Contracts.v1.Session.Specification model, IHashingService hashingService)

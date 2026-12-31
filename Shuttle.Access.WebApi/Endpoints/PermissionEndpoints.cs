@@ -3,13 +3,21 @@ using System.Text.Json;
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
-using Shuttle.Access.Application;
 using Shuttle.Access.AspNetCore;
+using Shuttle.Access.Messages.v1;
+using Shuttle.Access.WebApi.Contracts.v1;
+using RegisterPermission = Shuttle.Access.WebApi.Contracts.v1.RegisterPermission;
 
 namespace Shuttle.Access.WebApi;
 
 public static class PermissionEndpoints
 {
+    private static async Task<IResult> Get(Guid id, IPermissionQuery permissionQuery)
+    {
+        var permission = (await permissionQuery.SearchAsync(new Query.Permission.Specification().AddId(id))).SingleOrDefault();
+        return permission != null ? Results.Ok(Map(permission)) : Results.BadRequest();
+    }
+
     private static Contracts.v1.Permission Map(Query.Permission permission)
     {
         return new()
@@ -83,41 +91,58 @@ public static class PermissionEndpoints
         return app;
     }
 
-    private static async Task<IResult> PatchStatus(Guid id, Contracts.v1.SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    private static async Task<IResult> PatchDescription(Guid id, [FromBody] SetDescription message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetPermissionStatus
-            {
-                Id = id,
-                Status = message.Status
-            }),
-            () => new SetPermissionStatus(id, (PermissionStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
-
-        return Results.Accepted();
-    }
-
-    private static async Task<IResult> PatchDescription(Guid id, [FromBody] Contracts.v1.SetDescription message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
-    {
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetPermissionDescription
+            () => sessionContext.Audit(new SetPermissionDescription
             {
                 Id = id,
                 Description = message.Description
             }),
-            () => new SetPermissionDescription(id, message.Description, sessionContext.TenantId, sessionContext.Session.IdentityName));
+            () => new Application.SetPermissionDescription(id, message.Description, sessionContext.TenantId, sessionContext.Session.IdentityName));
 
         return Results.Accepted();
     }
 
-    private static async Task<IResult> PatchName(Guid id, Contracts.v1.SetName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    private static async Task<IResult> PatchName(Guid id, SetName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.SetPermissionName
+            () => sessionContext.Audit(new SetPermissionName
             {
                 Id = id,
                 Name = message.Name
             }),
-            () => new SetPermissionName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
+            () => new Application.SetPermissionName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> PatchStatus(Guid id, SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    {
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new SetPermissionStatus
+            {
+                Id = id,
+                Status = message.Status
+            }),
+            () => new Application.SetPermissionStatus(id, (PermissionStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
+
+        return Results.Accepted();
+    }
+
+    private static async Task<IResult> Post(RegisterPermission message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    {
+        var id = message.Id ?? Guid.NewGuid();
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new Messages.v1.RegisterPermission
+            {
+                Id = id,
+                Name = message.Name,
+                Description = message.Description,
+                Status = message.Status
+            }),
+            () => new Application.RegisterPermission(id, message.Name, message.Description, (PermissionStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
 
         return Results.Accepted();
     }
@@ -129,41 +154,16 @@ public static class PermissionEndpoints
             return Results.BadRequest();
         }
 
-        var permissions = (await permissionQuery.SearchAsync(new Query.Permission.Specification().AddIds(ids))).Select(item => new Contracts.v1.RegisterPermission
+        var permissions = (await permissionQuery.SearchAsync(new Query.Permission.Specification().AddIds(ids))).Select(item => new RegisterPermission
             {
                 Id = item.Id,
-                Name = item.Name, 
-                Description = item.Description, 
+                Name = item.Name,
+                Description = item.Description,
                 Status = (int)item.Status
             })
             .ToList();
 
         return Results.File(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(permissions)), "application/json", "permissions.json");
-    }
-
-    private static async Task<IResult> PostUpload(List<Contracts.v1.RegisterPermission> registerPermissions, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
-    {
-        if (!registerPermissions.Any())
-        {
-            return Results.BadRequest();
-        }
-
-        foreach (var registerPermission in registerPermissions)
-        {
-            var id = registerPermission.Id ?? Guid.NewGuid();
-
-            await messageDispatcher.DispatchAsync(
-                () => sessionContext.Audit(new Messages.v1.RegisterPermission
-                {
-                    Id = id,
-                    Name = registerPermission.Name,
-                    Description = registerPermission.Description,
-                    Status = registerPermission.Status
-                }),
-                () => new RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
-        }
-
-        return Results.Accepted();
     }
 
     private static async Task<IResult> PostFile(ISessionContext sessionContext, HttpContext httpContext, MessageDispatcher messageDispatcher)
@@ -175,7 +175,7 @@ public static class PermissionEndpoints
             return Results.BadRequest();
         }
 
-        var registerPermissions = JsonSerializer.Deserialize<List<Contracts.v1.RegisterPermission>>(form.Files[0].OpenReadStream(), new JsonSerializerOptions
+        var registerPermissions = JsonSerializer.Deserialize<List<RegisterPermission>>(form.Files[0].OpenReadStream(), new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true
         });
@@ -197,33 +197,10 @@ public static class PermissionEndpoints
                     Description = registerPermission.Description,
                     Status = registerPermission.Status
                 }),
-                () => new RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
+                () => new Application.RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
         }
 
         return Results.Accepted();
-    }
-
-    private static async Task<IResult> Post(Contracts.v1.RegisterPermission message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
-    {
-        var id = message.Id ?? Guid.NewGuid();
-
-        await messageDispatcher.DispatchAsync(
-            () => sessionContext.Audit(new Messages.v1.RegisterPermission
-            {
-                Id = id,
-                Name = message.Name,
-                Description = message.Description,
-                Status = message.Status
-            }),
-            () => new RegisterPermission(id, message.Name, message.Description, (PermissionStatus)message.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
-
-        return Results.Accepted();
-    }
-
-    private static async Task<IResult> Get(Guid id, IPermissionQuery permissionQuery)
-    {
-        var permission = (await permissionQuery.SearchAsync(new Query.Permission.Specification().AddId(id))).SingleOrDefault();
-        return permission != null ? Results.Ok(Map(permission)) : Results.BadRequest();
     }
 
     private static async Task<IResult> PostSearch(IPermissionQuery permissionQuery, [FromBody] Contracts.v1.Permission.Specification specification)
@@ -238,5 +215,30 @@ public static class PermissionEndpoints
         search.AddIds(specification.Ids);
 
         return Results.Ok((await permissionQuery.SearchAsync(search)).Select(Map).ToList());
+    }
+
+    private static async Task<IResult> PostUpload(List<RegisterPermission> registerPermissions, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    {
+        if (!registerPermissions.Any())
+        {
+            return Results.BadRequest();
+        }
+
+        foreach (var registerPermission in registerPermissions)
+        {
+            var id = registerPermission.Id ?? Guid.NewGuid();
+
+            await messageDispatcher.DispatchAsync(
+                () => sessionContext.Audit(new Messages.v1.RegisterPermission
+                {
+                    Id = id,
+                    Name = registerPermission.Name,
+                    Description = registerPermission.Description,
+                    Status = registerPermission.Status
+                }),
+                () => new Application.RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
+        }
+
+        return Results.Accepted();
     }
 }
