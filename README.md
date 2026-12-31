@@ -233,10 +233,26 @@ public void Post(Customer customer)
 }
 ```
 
+When more than one permission is sufficient, `RequireAnyPermission` and `RequireAnySystemPermission` accept any one of them,
+and are available as attributes too.  Requirements may be chained, in which case every one of them has to be satisfied:
+
+```c#
+app.MapPost("/v1/customers/{id:guid}/notes", (Guid id) =>
+    {
+        // Requires `view`, and either `register` or `manage`.
+    })
+    .RequirePermission("crm://customers/view")
+    .RequireAnyPermission("crm://notes/register", "crm://notes/manage");
+```
+
 A request with no session yields `401 Unauthorized`; a session without the required permission yields `403 Forbidden`.
 `RequireSystemPermission` is intended for entities that are not owned by any one tenant — such as Shuttle.Access's own
 identities and tenants — where an operation should only be performed by a caller who holds the given permission in the
 system tenant, regardless of which tenant is currently active or which permissions they hold there.
+
+In Shuttle.Access itself, every endpoint that requires a `register` permission to add an entity also accepts the `manage`
+permission of that entity.  The exception is a session, where `access://sessions/register` permits a trusted application to
+register one for another identity, which `access://sessions/manage` does not.
 
 In Shuttle.Access itself, a role belongs to a tenant, so renaming or removing it, and changing its permissions, is only
 possible while that tenant, or the system tenant, is active.  An identity may belong to any number of tenants, so changing
@@ -246,7 +262,8 @@ tenant, are returned, and an identity does not show its other tenants or the rol
 active tenant itself is returned, along with the sessions of its identities and the permissions that they have in it.
 
 To check a permission on the *caller* in code, inject `ISessionContext` — it is populated during authentication and
-carries the resolved session and tenant:
+carries the resolved session and tenant.  `HasAnyPermission` accepts any one of the given
+permissions:
 
 ```c#
 app.MapGet("/v1/categories", (ISessionContext sessionContext) =>
@@ -306,7 +323,7 @@ legacy name retained after a rename.
 | `PATCH /v1/identities/{id}/alternate-names/promotion` | Promotes an alternate name to be the primary name |
 
 All three are authorized against `AccessPermissions.Identities.Manage`, as is every other change to an identity.
-`AccessPermissions.Identities.Register` only permits registering a new identity.
+`AccessPermissions.Identities.Register` only permits registering a new identity, which `Manage` permits as well.
 
 Signing in, and any identity search by `Name` or `NameMatch`, matches the primary name *or* any alternate name — once
 added, an alternate name can be used to sign in immediately.
@@ -440,7 +457,7 @@ itself.  Clients are event-sourced (`Client` aggregate, `Shuttle.Access.Events.C
 | --- | --- | --- |
 | `POST /v1/clients/search` | `access://clients/view` | Searches clients by `Ids`, `ClientIds` or `Match` (part of the client id or display name) |
 | `GET /v1/clients/{id}` | `access://clients/view` | Returns a client; the secret itself is never returned, only `HasSecret`, `SecretSetAt` and `SecretExpiresAt` |
-| `POST /v1/clients` | `access://clients/register` | Registers a client; with `GenerateSecret` the secret is returned once in the response |
+| `POST /v1/clients` | `access://clients/register` or `access://clients/manage` | Registers a client; with `GenerateSecret` the secret is returned once in the response |
 | `PUT /v1/clients/{id}/configuration` | `access://clients/manage` | Replaces the display name, identity, grant types, scopes and JSON Web Key Set |
 | `POST /v1/clients/{id}/redirect-uris` | `access://clients/manage` | Adds a redirect URI (`{ "uri": "..." }`); `409 Conflict` when the client already has it |
 | `DELETE /v1/clients/{id}/redirect-uris?uri=...` | `access://clients/manage` | Removes a redirect URI; `404 Not Found` when the client does not have it |
@@ -658,7 +675,7 @@ var response = await accessClient.Subscriptions.RegisterAsync(new()
 
 | Endpoint | Permission | Purpose |
 | --- | --- | --- |
-| `POST /v1/subscriptions` | `register` | Adds subscriptions; may be repeated, e.g. each time that the application starts |
+| `POST /v1/subscriptions` | `register` or `manage` | Adds subscriptions; may be repeated, e.g. each time that the application starts |
 | `POST /v1/subscriptions/search` | `view` or `register` | Returns subscriptions; with only `register`, those of the identity itself |
 | `DELETE /v1/subscriptions/{id}` | `manage` or `register` | Removes a subscription; with only `register`, one of the identity itself |
 

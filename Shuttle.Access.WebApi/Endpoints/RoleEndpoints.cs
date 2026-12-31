@@ -136,13 +136,13 @@ public static class RoleEndpoints
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Roles.Register);
+            .RequireAnyPermission(AccessPermissions.Roles.Register, AccessPermissions.Roles.Manage);
 
         app.MapPost("/v{version:apiVersion}/roles/upload", PostUpload)
             .WithTags("Roles")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Roles.Register);
+            .RequireAnyPermission(AccessPermissions.Roles.Register, AccessPermissions.Roles.Manage);
 
         app.MapPost("/v{version:apiVersion}/roles/download", PostDownload)
             .WithTags("Permissions")
@@ -210,10 +210,10 @@ public static class RoleEndpoints
         }
 
         // Registering a role for the tenant that the caller is currently operating in only requires the permission to register
-        // roles.  Any other tenant is a cross-tenant action that is restricted to callers that may manage that tenant, or that
-        // are operating in the system tenant and may manage tenants there.
+        // or manage roles.  Any other tenant is a cross-tenant action that is restricted to callers that may manage that tenant,
+        // or that are operating in the system tenant and may manage tenants there.
         var systemTenantId = accessOptions.Value.SystemTenantId;
-        var canRegister = message.TenantId.Equals(sessionContext.TenantId) && sessionContext.HasPermission(AccessPermissions.Roles.Register);
+        var canRegister = message.TenantId.Equals(sessionContext.TenantId) && sessionContext.HasAnyPermission(AccessPermissions.Roles.Register, AccessPermissions.Roles.Manage);
         var canManageTenant = sessionContext.Session.HasPermission(message.TenantId, AccessPermissions.Tenants.Manage) ||
                               (sessionContext.TenantId.Equals(systemTenantId) && sessionContext.Session.HasPermission(systemTenantId, AccessPermissions.Tenants.Manage));
 
@@ -379,9 +379,9 @@ public static class RoleEndpoints
             registerPermissions.RemoveAll(item => names.Contains(item.Name));
         }
 
-        // Permissions are shared by all tenants, so registering the missing ones requires the same permission, in the system
-        // tenant, as registering them directly.
-        if (registerPermissions.Count > 0 && !sessionContext.Session.HasPermission(accessOptions.SystemTenantId, AccessPermissions.Permissions.Register))
+        // Permissions are shared by all tenants, so registering the missing ones is subject to the same requirement, in
+        // the system tenant, as registering them directly.
+        if (registerPermissions.Count > 0 && !sessionContext.Session.HasAnyPermission(accessOptions.SystemTenantId, AccessPermissions.Permissions.Register, AccessPermissions.Permissions.Manage))
         {
             return Results.BadRequest($"Could not find the following permissions: {string.Join(", ", registerPermissions.Select(item => $"'{item.Name}'"))}.");
         }

@@ -48,7 +48,7 @@ public static class SubscriptionEndpoints
             .WithTags("Subscriptions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Subscriptions.Register);
+            .RequireAnySystemPermission(AccessPermissions.Subscriptions.Register, AccessPermissions.Subscriptions.Manage);
 
         // the permission is determined by the endpoint itself for these, since there is more than one that is sufficient
         app.MapPost("/v{version:apiVersion}/subscriptions/search", PostSearch)

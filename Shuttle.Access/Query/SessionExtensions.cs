@@ -4,6 +4,17 @@ public static class SessionExtensions
 {
     extension(Session session)
     {
+        /// <summary>
+        ///     Whether at least one of the permissions has been granted in the tenant.
+        /// </summary>
+        public bool HasAnyPermission(Guid tenantId, params string[] permissions)
+        {
+            ArgumentNullException.ThrowIfNull(session);
+            ArgumentNullException.ThrowIfNull(permissions);
+
+            return permissions.Any(permission => session.HasPermission(tenantId, permission));
+        }
+
         public bool HasPermission(Guid tenantId, string requiredPermission)
         {
             ArgumentNullException.ThrowIfNull(session);

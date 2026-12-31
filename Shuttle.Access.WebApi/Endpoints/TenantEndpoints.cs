@@ -76,7 +76,7 @@ public static class TenantEndpoints
             .WithTags("Tenants")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Tenants.Register);
+            .RequireAnySystemPermission(AccessPermissions.Tenants.Register, AccessPermissions.Tenants.Manage);
 
         app.MapPatch("/v{version:apiVersion}/tenants/{id:Guid}/status", PatchStatus)
             .WithTags("Tenants")

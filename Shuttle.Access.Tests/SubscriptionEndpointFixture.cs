@@ -191,7 +191,7 @@ public class SubscriptionEndpointFixture
     [TestCase("tenant-administrator", HttpStatusCode.Forbidden)]
     [TestCase("other-permission", HttpStatusCode.Forbidden)]
     [TestCase("viewer", HttpStatusCode.Forbidden)]
-    [TestCase("manager", HttpStatusCode.Forbidden)]
+    [TestCase("manager", HttpStatusCode.OK)]
     public async Task Should_require_the_permission_to_register_in_the_system_tenant(string? sessionName, HttpStatusCode expected)
     {
         await RegisterAsync(sessionName, expected, Inbox, Revoked);

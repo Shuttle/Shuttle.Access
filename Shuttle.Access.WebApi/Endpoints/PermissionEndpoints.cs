@@ -50,19 +50,19 @@ public static class PermissionEndpoints
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Permissions.Register);
+            .RequireAnySystemPermission(AccessPermissions.Permissions.Register, AccessPermissions.Permissions.Manage);
 
         app.MapPost("/v{version:apiVersion}/permissions/file", PostFile)
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Permissions.Register);
+            .RequireAnySystemPermission(AccessPermissions.Permissions.Register, AccessPermissions.Permissions.Manage);
 
         app.MapPost("/v{version:apiVersion}/permissions/upload", PostUpload)
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Permissions.Register);
+            .RequireAnySystemPermission(AccessPermissions.Permissions.Register, AccessPermissions.Permissions.Manage);
 
         app.MapPost("/v{version:apiVersion}/permissions/download", PostDownload)
             .WithTags("Permissions")

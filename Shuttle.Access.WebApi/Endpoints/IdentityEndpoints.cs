@@ -272,7 +272,7 @@ public static class IdentityEndpoints
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireAnySystemPermission(AccessPermissions.Identities.Register, AccessPermissions.Identities.Manage);
 
         return app;
     }

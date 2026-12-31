@@ -140,7 +140,7 @@ public static class ClientEndpoints
             .WithTags("Clients")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Clients.Register);
+            .RequireAnySystemPermission(AccessPermissions.Clients.Register, AccessPermissions.Clients.Manage);
 
         app.MapPut("/v{version:apiVersion}/clients/{id:Guid}/configuration", PutConfiguration)
             .WithTags("Clients")
