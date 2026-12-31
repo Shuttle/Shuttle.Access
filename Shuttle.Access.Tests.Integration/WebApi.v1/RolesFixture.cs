@@ -170,7 +170,7 @@ public class RolesFixture
         Assert.That(specifications.Select(item => item.TenantId), Is.All.EqualTo(isSystemTenant ? null : (Guid?)tenantId));
     }
 
-    private static async Task<(HttpStatusCode, List<RegisterRole>, List<RegisterPermission>)> UploadAsync(Guid tenantId, string permissionName, bool isFile)
+    private static async Task<(HttpStatusCode, List<RegisterRole>, List<RegisterPermission>)> UploadAsync(Guid tenantId, string permissionName, bool isFile, int status = 1)
     {
         var factory = new FixtureWebApplicationFactory(tenantId: tenantId);
         var roles = new List<RegisterRole>();
@@ -187,13 +187,13 @@ public class RolesFixture
             {
                 Name = "role-a",
                 TenantId = Guid.NewGuid(),
-                Permissions = new[] { new { Name = "system://known", Status = 1 }, new { Name = permissionName, Status = 1 } }
+                Permissions = new[] { new { Name = "system://known", Status = 1 }, new { Name = permissionName, Status = status } }
             },
             new
             {
                 Name = "role-b",
                 TenantId = Guid.Empty,
-                Permissions = new[] { new { Name = permissionName, Status = 1 } }
+                Permissions = new[] { new { Name = permissionName, Status = status } }
             }
         });
 
@@ -204,6 +204,17 @@ public class RolesFixture
             : await client.PostAsync("/v1/roles/upload", content);
 
         return (response.StatusCode, roles, permissions);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task Should_not_be_able_to_upload_roles_with_missing_permissions_that_have_an_undefined_status_async(bool isFile)
+    {
+        var (statusCode, roles, permissions) = await UploadAsync(new AccessOptions().SystemTenantId, "system://missing", isFile, 0);
+
+        Assert.That(statusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(roles, Is.Empty);
+        Assert.That(permissions, Is.Empty);
     }
 
     [TestCase(false)]

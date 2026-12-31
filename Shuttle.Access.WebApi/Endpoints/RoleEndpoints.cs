@@ -386,6 +386,11 @@ public static class RoleEndpoints
             return Results.BadRequest($"Could not find the following permissions: {string.Join(", ", registerPermissions.Select(item => $"'{item.Name}'"))}.");
         }
 
+        if (registerPermissions.FirstOrDefault(item => !Enum.IsDefined((PermissionStatus)item.Status)) is { } invalid)
+        {
+            return Results.BadRequest($"The status '{invalid.Status}' of permission '{invalid.Name}' is invalid.");
+        }
+
         foreach (var registerPermission in registerPermissions)
         {
             var id = registerPermission.Id ?? Guid.NewGuid();

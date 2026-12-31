@@ -146,6 +146,20 @@ public class ClientsFixture
         factory.Bus.Verify(m => m.SendAsync(It.Is<SetClientStatus>(message => message.Status == (int)ClientStatus.Active), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase(0)]
+    [TestCase((int)ClientStatus.Removed)]
+    [TestCase(4)]
+    public async Task Should_not_be_able_to_set_an_invalid_client_status_async(int status)
+    {
+        var factory = new FixtureWebApplicationFactory();
+        var client = GetClient();
+
+        SetupClient(factory, client);
+
+        Assert.That((await factory.GetAccessClient().Clients.SetStatusAsync(client.Id, new() { Status = status })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        Assert.That(factory.Bus.Invocations, Is.Empty);
+    }
+
     [Test]
     public async Task Should_add_and_remove_redirect_uris_async()
     {

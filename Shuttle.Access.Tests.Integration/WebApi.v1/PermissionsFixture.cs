@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Json;
 using Moq;
 using NUnit.Framework;
 using Shuttle.Access.Messages.v1;
@@ -158,6 +159,40 @@ public class PermissionsFixture
         Assert.That(response.IsSuccessStatusCode, Is.True);
 
         factory.Bus.VerifyAll();
+    }
+
+    [TestCase(1, true)]
+    [TestCase(2, true)]
+    [TestCase(3, true)]
+    [TestCase(0, false)]
+    [TestCase(4, false)]
+    public async Task Should_only_be_able_to_use_a_defined_permission_status_async(int status, bool isDefined)
+    {
+        var expected = isDefined ? HttpStatusCode.Accepted : HttpStatusCode.BadRequest;
+        var factory = new FixtureWebApplicationFactory();
+        var accessClient = factory.GetAccessClient();
+        var client = factory.CreateClient();
+        // nothing is registered when only one of the permissions is invalid
+        var permissions = new[] { new { Name = "integration://valid", Status = 1 }, new { Name = "integration://permission", Status = status } };
+
+        Assert.That((await accessClient.Permissions.SetStatusAsync(Guid.NewGuid(), new() { Status = status })).StatusCode, Is.EqualTo(expected));
+        Assert.That((await accessClient.Permissions.PostAsync(new() { Name = "integration://permission", Status = status })).StatusCode, Is.EqualTo(expected));
+        Assert.That((await client.PostAsJsonAsync("/v1/permissions/upload", permissions)).StatusCode, Is.EqualTo(expected));
+        Assert.That((await client.PostAsync("/v1/permissions/file", new MultipartFormDataContent { { JsonContent.Create(permissions), "file", "permissions.json" } })).StatusCode, Is.EqualTo(expected));
+
+        Assert.That(factory.Bus.Invocations, Has.Count.EqualTo(isDefined ? 6 : 0));
+    }
+
+    [Test]
+    public async Task Should_register_a_permission_without_a_status_as_active_async()
+    {
+        var factory = new FixtureWebApplicationFactory();
+
+        var response = await factory.CreateClient().PostAsJsonAsync("/v1/permissions", new { Name = "integration://permission" });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+
+        factory.Bus.Verify(m => m.SendAsync(It.Is<RegisterPermission>(message => message.Status == (int)PermissionStatus.Active), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Test]

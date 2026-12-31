@@ -91,6 +91,11 @@ public static class PermissionEndpoints
         return app;
     }
 
+    private static int? FindInvalidStatus(params IEnumerable<int> statuses)
+    {
+        return statuses.Where(status => !Enum.IsDefined((PermissionStatus)status)).Select(status => (int?)status).FirstOrDefault();
+    }
+
     private static async Task<IResult> PatchDescription(Guid id, [FromBody] SetDescription message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
         await messageDispatcher.DispatchAsync(
@@ -119,6 +124,11 @@ public static class PermissionEndpoints
 
     private static async Task<IResult> PatchStatus(Guid id, SetStatus message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
+        if (FindInvalidStatus(message.Status) is { } status)
+        {
+            return Results.BadRequest($"The permission status '{status}' is invalid.");
+        }
+
         await messageDispatcher.DispatchAsync(
             () => sessionContext.Audit(new SetPermissionStatus
             {
@@ -132,6 +142,11 @@ public static class PermissionEndpoints
 
     private static async Task<IResult> Post(RegisterPermission message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
     {
+        if (FindInvalidStatus(message.Status) is { } status)
+        {
+            return Results.BadRequest($"The permission status '{status}' is invalid.");
+        }
+
         var id = message.Id ?? Guid.NewGuid();
 
         await messageDispatcher.DispatchAsync(
@@ -185,6 +200,11 @@ public static class PermissionEndpoints
             return Results.BadRequest();
         }
 
+        if (FindInvalidStatus(registerPermissions.Select(item => item.Status)) is { } status)
+        {
+            return Results.BadRequest($"The permission status '{status}' is invalid.");
+        }
+
         foreach (var registerPermission in registerPermissions)
         {
             var id = registerPermission.Id ?? Guid.NewGuid();
@@ -222,6 +242,11 @@ public static class PermissionEndpoints
         if (!registerPermissions.Any())
         {
             return Results.BadRequest();
+        }
+
+        if (FindInvalidStatus(registerPermissions.Select(item => item.Status)) is { } status)
+        {
+            return Results.BadRequest($"The permission status '{status}' is invalid.");
         }
 
         foreach (var registerPermission in registerPermissions)
