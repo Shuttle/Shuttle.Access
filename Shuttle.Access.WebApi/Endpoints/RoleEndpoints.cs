@@ -68,19 +68,19 @@ public static class RoleEndpoints
             .WithTags("Roles")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Roles.Register);
+            .RequirePermission(AccessPermissions.Roles.Manage);
 
         app.MapPatch("/v{version:apiVersion}/roles/{id:Guid}/permissions/{permissionId:Guid}/status", PatchPermissionStatus)
             .WithTags("Roles")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Roles.Register);
+            .RequirePermission(AccessPermissions.Roles.Manage);
 
         app.MapPost("/v{version:apiVersion}/roles/{id:Guid}/permissions/availability", PostPermissionsAvailability)
             .WithTags("Roles")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Roles.Register);
+            .RequirePermission(AccessPermissions.Roles.Manage);
 
         app.MapPost("/v{version:apiVersion}/roles/search", PostSearch)
             .WithTags("Roles")
@@ -109,7 +109,7 @@ public static class RoleEndpoints
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Permissions.Register);
+            .RequirePermission(AccessPermissions.Roles.Register);
 
         app.MapPost("/v{version:apiVersion}/roles/upload", PostUpload)
             .WithTags("Roles")
@@ -121,7 +121,7 @@ public static class RoleEndpoints
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Permissions.Register);
+            .RequirePermission(AccessPermissions.Roles.View);
 
         return app;
     }
@@ -155,7 +155,7 @@ public static class RoleEndpoints
                 PermissionId = permissionId,
                 Active = message.Active
             }),
-            () => new Application.SetRolePermissionStatus(id, permissionId, message.Active, sessionContext.TenantId, sessionContext.Session.IdentityName));
+            () => new Application.SetRolePermissionStatus(id, permissionId, message.Active, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
 
         return Results.Accepted();
     }
@@ -216,7 +216,7 @@ public static class RoleEndpoints
                 }
 
                 return registerRoleParticipantMessage;
-            });
+            }, cancellationToken);
 
         return Results.Accepted();
     }

@@ -298,8 +298,8 @@ legacy name retained after a rename.
 | `DELETE /v1/identities/{id}/alternate-names/{name}` | Removes an alternate name |
 | `PATCH /v1/identities/{id}/alternate-names/promotion` | Promotes an alternate name to be the primary name |
 
-All three are authorized against `AccessPermissions.Identities.Register`, the same permission required to register an
-identity.
+All three are authorized against `AccessPermissions.Identities.Manage`, as is every other change to an identity.
+`AccessPermissions.Identities.Register` only permits registering a new identity.
 
 Signing in, and any identity search by `Name` or `NameMatch`, matches the primary name *or* any alternate name — once
 added, an alternate name can be used to sign in immediately.
@@ -347,7 +347,7 @@ Each identity carries the ways in which it may sign in, as `IdentitySignInMethod
 | `PATCH /v1/identities/{id}/sign-in-methods` | `{ SignInMethods }` sets the flags |
 | `DELETE /v1/identities/{id}/external-logins?method=&provider=&subject=` | Unlinks an external login |
 
-Both are authorized against `AccessPermissions.Identities.Register`.  `POST /v1/identities` accepts an optional
+Both are authorized against `AccessPermissions.Identities.Manage`.  `POST /v1/identities` accepts an optional
 `SignInMethods` (a `Password` is refused when the flags do not include `Password`), and `POST /v1/identities/search`
 accepts `SignInMethod` (identities that allow every given flag) and `ShouldIncludeExternalLogins`.
 
@@ -418,7 +418,7 @@ be required to have applied MFA with `RequireMultiFactor`.
 | `POST /v1/identities/self/authenticator` | `{ SetupToken, Code }` registers the authenticator and returns the recovery codes |
 | `POST /v1/identities/self/authenticator/recovery-codes` | `{ Code }` replaces the recovery codes |
 | `DELETE /v1/identities/self/authenticator` | `{ Code }` removes the caller's authenticator |
-| `DELETE /v1/identities/{id}/authenticator` | Removes an identity's authenticator (`access://identities/register`), e.g. when its device and recovery codes are lost |
+| `DELETE /v1/identities/{id}/authenticator` | Removes an identity's authenticator (`access://identities/manage`), e.g. when its device and recovery codes are lost |
 
 The self-service endpoints need a session and, except for `GET`, are rate limited with the sign-in policy; changing or
 removing a registered authenticator needs a current code (or a recovery code).

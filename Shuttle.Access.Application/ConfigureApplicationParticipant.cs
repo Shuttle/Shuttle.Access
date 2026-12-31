@@ -23,6 +23,7 @@ public class ConfigureApplicationParticipant(ILogger<ConfigureApplicationPartici
         AccessPermissions.IdentityTenants.Remove,
         AccessPermissions.IdentityTenants.Manage,
         AccessPermissions.Roles.View,
+        AccessPermissions.Roles.Manage,
         AccessPermissions.Roles.Register,
         AccessPermissions.Roles.Remove,
         AccessPermissions.Permissions.Manage,

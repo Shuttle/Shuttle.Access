@@ -102,7 +102,7 @@ public static class AuthenticatorEndpoints
             .WithTags("Authenticators")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Register);
+            .RequirePermission(AccessPermissions.Identities.Manage);
 
         return app;
     }
@@ -136,7 +136,7 @@ public static class AuthenticatorEndpoints
             return Results.BadRequest();
         }
 
-        var (codes, hashes) = Access.RecoveryCodes.Generate(hashingService, accessOptions.Value.Mfa.RecoveryCodeCount);
+        var (codes, hashes) = RecoveryCodes.Generate(hashingService, accessOptions.Value.Mfa.RecoveryCodeCount);
 
         await mediator.SendAsync(new RegisterIdentityRecoveryCodes(sessionContext.Session.IdentityId, hashes, sessionContext.TenantId, sessionContext.Session.IdentityName));
 
@@ -156,7 +156,7 @@ public static class AuthenticatorEndpoints
 
         if (!message.PasswordSignInAllowed)
         {
-            return Results.BadRequest(string.Format(Access.Resources.PasswordSignInNotAllowedException, sessionContext.Session.IdentityName));
+            return Results.BadRequest(string.Format(Resources.PasswordSignInNotAllowedException, sessionContext.Session.IdentityName));
         }
 
         return message.RegisteredAt.HasValue
@@ -190,7 +190,7 @@ public static class AuthenticatorEndpoints
             return (AuthenticatorRegistrationResult.AlreadyRegistered, []);
         }
 
-        var (codes, hashes) = Access.RecoveryCodes.Generate(hashingService, accessOptions.Mfa.RecoveryCodeCount);
+        var (codes, hashes) = RecoveryCodes.Generate(hashingService, accessOptions.Mfa.RecoveryCodeCount);
 
         await mediator.SendAsync(new RegisterIdentityAuthenticator(identityId, authenticatorSecretProtector.Protect(completed.Value.Secret), hashes, completed.Value.TimeStep, auditTenantId, identityName));
 

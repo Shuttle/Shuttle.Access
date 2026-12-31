@@ -60,19 +60,19 @@ public static class PermissionEndpoints
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Permissions.Register);
+            .RequirePermission(AccessPermissions.Permissions.View);
 
         app.MapPatch("/v{version:apiVersion}/permissions/{id:Guid}/name", PatchName)
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Permissions.Register);
+            .RequireSystemPermission(AccessPermissions.Permissions.Manage);
 
         app.MapPatch("/v{version:apiVersion}/permissions/{id:Guid}/description", PatchDescription)
             .WithTags("Permissions")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Permissions.Register);
+            .RequireSystemPermission(AccessPermissions.Permissions.Manage);
 
         app.MapPatch("/v{version:apiVersion}/permissions/{id:Guid}/status", PatchStatus)
             .WithTags("Permissions")

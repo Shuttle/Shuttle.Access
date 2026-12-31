@@ -96,43 +96,43 @@ public static class IdentityEndpoints
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/{id:Guid}/alternate-names", PostAlternateName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapDelete("/v{version:apiVersion}/identities/{id:Guid}/alternate-names/{name}", DeleteAlternateName)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/alternate-names/promotion", PatchAlternateNamePromotion)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/sign-in-methods", PatchSignInMethods)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapDelete("/v{version:apiVersion}/identities/{id:Guid}/external-logins", DeleteExternalLogin)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/description", PatchDescription)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/search", PostSearch)
             .WithTags("Identities")
@@ -156,25 +156,25 @@ public static class IdentityEndpoints
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Register);
+            .RequirePermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/{id:Guid}/roles/availability", PostRoleAvailability)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Register);
+            .RequirePermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/{id:Guid}/tenants/{tenantId:Guid}/status", PatchTenantStatus)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/{id:Guid}/tenants/availability", PostTenantAvailability)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/password", PatchPassword)
             .RequireRateLimiting(RateLimiting.SignInPolicyName)
@@ -188,19 +188,19 @@ public static class IdentityEndpoints
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Register);
+            .RequirePermission(AccessPermissions.Identities.Manage);
 
         app.MapPatch("/v{version:apiVersion}/identities/activate", PatchActivate)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequireSystemPermission(AccessPermissions.Identities.Register);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapGet("/v{version:apiVersion}/identities/{id:Guid}/password/reset-token", GetPasswordResetToken)
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Register);
+            .RequirePermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/", Post)
             .WithTags("Identities")
@@ -355,7 +355,7 @@ public static class IdentityEndpoints
 
     private static async Task<IResult> PatchPassword([FromBody] ChangePassword message, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IMediator mediator)
     {
-        if (!sessionContext.IsAuthorized || (message.Id.HasValue && !sessionContext.Session.HasPermission(sessionContext.TenantId, AccessPermissions.Identities.Register)))
+        if (!sessionContext.IsAuthorized || (message.Id.HasValue && !sessionContext.Session.HasPermission(sessionContext.TenantId, AccessPermissions.Identities.Manage)))
         {
             return Results.Unauthorized();
         }

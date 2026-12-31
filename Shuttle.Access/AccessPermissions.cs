@@ -37,6 +37,7 @@ public static class AccessPermissions
     public static class Roles
     {
         public const string View = "access://roles/view";
+        public const string Manage = "access://roles/manage";
         public const string Register = "access://roles/register";
         public const string Remove = "access://roles/remove";
     }
