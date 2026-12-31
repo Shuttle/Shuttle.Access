@@ -19,7 +19,8 @@ namespace Shuttle.Access.Tests.Integration;
 ///     <see cref="Mediator" /> mocks) instead of a stub that authenticates any `Authorization` header.
 /// </param>
 /// <param name="configureServices">Further configures the services, after the mocks have been registered.</param>
-public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilder = null, bool useMessaging = true, Guid? tenantId = null, bool useAccessSessionResolver = false, Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+/// <param name="permission">The only permission of the stubbed session, in its tenant; every permission by default.</param>
+public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilder = null, bool useMessaging = true, Guid? tenantId = null, bool useAccessSessionResolver = false, Action<IServiceCollection>? configureServices = null, string permission = "*") : WebApplicationFactory<Program>
 {
     public Mock<IClientQuery> ClientQuery { get; } = new();
     public Mock<IIdentityQuery> IdentityQuery { get; } = new();
@@ -64,7 +65,7 @@ public class FixtureWebApplicationFactory(Action<IWebHostBuilder>? webHostBuilde
         {
             IdentityId = Guid.NewGuid(),
             IdentityName = "identity-name",
-            Permissions = [new() { Id = Guid.NewGuid(), Name = "*", TenantId = resolvedTenantId }],
+            Permissions = [new() { Id = Guid.NewGuid(), Name = permission, TenantId = resolvedTenantId }],
             DateRegistered = DateTimeOffset.UtcNow,
             ExpiryDate = DateTimeOffset.UtcNow.Add(TimeSpan.FromHours(1)),
         };

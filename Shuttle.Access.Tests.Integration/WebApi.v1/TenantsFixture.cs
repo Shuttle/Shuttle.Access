@@ -27,6 +27,30 @@ public class TenantsFixture
         factory.Bus.Verify(m => m.SendAsync(It.IsAny<RegisterTenant>(), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Should_only_read_the_active_tenant_outside_the_system_tenant_async(bool isSystemTenant)
+    {
+        var otherTenantId = Guid.NewGuid();
+        var tenantId = isSystemTenant ? new AccessOptions().SystemTenantId : Guid.NewGuid();
+        var factory = new FixtureWebApplicationFactory(tenantId: tenantId);
+
+        factory.TenantQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Tenant.Specification>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Query.Tenant.Specification specification, CancellationToken _) => new[] { tenantId, otherTenantId }
+                .Where(id => !specification.HasIds || specification.Ids.Contains(id))
+                .Select(id => new Query.Tenant { Id = id, Name = $"{id}", Status = TenantStatus.Active })
+                .ToList());
+
+        var client = factory.GetAccessClient();
+
+        var tenants = await client.Tenants.SearchAsync(new());
+
+        Assert.That(tenants.Content!.Select(item => item.Id), Is.EquivalentTo(isSystemTenant ? new[] { tenantId, otherTenantId } : [tenantId]));
+
+        Assert.That((await client.Tenants.GetAsync(tenantId)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That((await client.Tenants.GetAsync(otherTenantId)).StatusCode, Is.EqualTo(isSystemTenant ? HttpStatusCode.OK : HttpStatusCode.BadRequest));
+    }
+
     [Test]
     public async Task Should_not_be_able_to_register_tenant_outside_the_system_tenant_async()
     {

@@ -55,6 +55,35 @@ public class SessionsFixture
         Assert.That(response.Content!.First().IdentityId, Is.EqualTo(session.IdentityId));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Should_only_search_sessions_of_the_active_tenant_outside_the_system_tenant_async(bool isSystemTenant)
+    {
+        var otherTenantId = Guid.NewGuid();
+        var tenantId = isSystemTenant ? new AccessOptions().SystemTenantId : Guid.NewGuid();
+        var specifications = new List<Session.Specification>();
+        var factory = new FixtureWebApplicationFactory(tenantId: tenantId);
+
+        factory.SessionQuery.Setup(m => m.SearchAsync(Capture.In(specifications), It.IsAny<CancellationToken>())).ReturnsAsync(
+        [
+            new()
+            {
+                Id = Guid.NewGuid(),
+                IdentityName = "identity",
+                Permissions = [new() { Name = "permission", TenantId = tenantId }, new() { Name = "other-permission", TenantId = otherTenantId }]
+            }
+        ]);
+
+        var response = await factory.GetAccessClient().Sessions.PostSearchAsync(new() { IdentityNameMatch = "identity" });
+
+        Assert.That(response.IsSuccessStatusCode, Is.True);
+
+        var specification = specifications.Single(item => item.IdentityNameMatch == "identity");
+
+        Assert.That(specification.TenantId, Is.EqualTo(isSystemTenant ? null : (Guid?)tenantId));
+        Assert.That(response.Content!.Single().Permissions.Select(item => item.TenantId), Is.EquivalentTo(isSystemTenant ? new[] { tenantId, otherTenantId } : [tenantId]));
+    }
+
     [Test]
     public async Task Should_be_able_to_register_a_session_async()
     {

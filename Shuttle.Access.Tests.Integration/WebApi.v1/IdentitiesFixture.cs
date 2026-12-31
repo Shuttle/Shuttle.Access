@@ -122,7 +122,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.IdentityQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), CancellationToken.None)).Returns(
+        factory.IdentityQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).Returns(
             Task.FromResult(new List<Query.Identity>
             {
                 identity
@@ -139,6 +139,46 @@ public class IdentitiesFixture
         Assert.That(response.Content.DateActivated, Is.EqualTo(identity.DateActivated));
         Assert.That(response.Content.RegisteredBy, Is.EqualTo(identity.RegisteredBy));
         Assert.That(response.Content.Roles.Find(item => item.Id == identity.Roles.First().Id), Is.Not.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task Should_only_read_the_active_tenant_outside_the_system_tenant_async(bool isSystemTenant)
+    {
+        var otherTenantId = Guid.NewGuid();
+        var tenantId = isSystemTenant ? new AccessOptions().SystemTenantId : Guid.NewGuid();
+        var specifications = new List<Query.Identity.Specification>();
+        var factory = new FixtureWebApplicationFactory(tenantId: tenantId);
+
+        factory.IdentityQuery.Setup(m => m.SearchAsync(Capture.In(specifications), It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        {
+            var identity = CreateIdentity();
+
+            identity.Tenants = [new() { Id = tenantId }, new() { Id = otherTenantId }];
+            identity.Roles = [new() { Id = Guid.NewGuid(), Name = "role", TenantId = tenantId }, new() { Id = Guid.NewGuid(), Name = "other-role", TenantId = otherTenantId }];
+
+            return [identity];
+        });
+        factory.IdentityQuery.Setup(m => m.RoleIdsAsync(Capture.In(specifications), It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var client = factory.GetAccessClient();
+
+        var identities = new[]
+        {
+            (await client.Identities.GetAsync(Guid.NewGuid())).Content!,
+            (await client.Identities.SearchAsync(new() { ShouldIncludeRoles = true, ShouldIncludeTenants = true })).Content!.Single()
+        };
+
+        await client.Identities.RoleAvailabilityAsync(Guid.NewGuid(), new() { Values = [Guid.NewGuid()] });
+
+        Assert.That(specifications, Has.Count.EqualTo(3));
+        Assert.That(specifications.Select(item => item.TenantId), Is.All.EqualTo(isSystemTenant ? null : (Guid?)tenantId));
+
+        foreach (var identity in identities)
+        {
+            Assert.That(identity.Roles.Select(item => item.TenantId), Is.EquivalentTo(isSystemTenant ? new[] { tenantId, otherTenantId } : [tenantId]));
+            Assert.That(identity.Tenants.Select(item => item.Id), Is.EquivalentTo(isSystemTenant ? new[] { tenantId, otherTenantId } : [tenantId]));
+        }
     }
 
     [Test]
@@ -173,7 +213,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.IdentityQuery.Setup(m => m.RoleIdsAsync(It.IsAny<Query.Identity.Specification>(), CancellationToken.None)).Returns(
+        factory.IdentityQuery.Setup(m => m.RoleIdsAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).Returns(
             Task.FromResult(
                 new List<Guid>
                 {
@@ -255,7 +295,7 @@ public class IdentitiesFixture
 
         var factory = new FixtureWebApplicationFactory();
 
-        factory.IdentityQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), CancellationToken.None)).Returns(Task.FromResult(
+        factory.IdentityQuery.Setup(m => m.SearchAsync(It.IsAny<Query.Identity.Specification>(), It.IsAny<CancellationToken>())).Returns(Task.FromResult(
             new List<Query.Identity>
             {
                 identity
@@ -405,7 +445,19 @@ public class IdentitiesFixture
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
         factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ChangePassword>(), CancellationToken.None), Times.Never);
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Test]
+    public async Task Should_not_be_able_to_get_password_reset_token_or_remove_authenticator_outside_the_system_tenant_async()
+    {
+        var factory = new FixtureWebApplicationFactory(tenantId: Guid.NewGuid());
+
+        Assert.That((await factory.GetAccessClient().Identities.GetPasswordResetTokenAsync(Guid.NewGuid())).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That((await factory.CreateClient().DeleteAsync($"/v1/identities/{Guid.NewGuid()}/authenticator")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<GetPasswordResetToken>(), It.IsAny<CancellationToken>()), Times.Never);
+        factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<RemoveIdentityAuthenticator>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -497,7 +549,7 @@ public class IdentitiesFixture
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
         factory.Mediator.Verify(m => m.SendAsync<MediatorMiddleware>(It.IsAny<ResetPassword>(), CancellationToken.None), Times.Never);
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -528,7 +580,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -566,7 +618,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -604,7 +656,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -621,7 +673,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -716,7 +768,7 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Test]
@@ -763,6 +815,6 @@ public class IdentitiesFixture
         Assert.That(response.IsSuccessStatusCode, Is.False);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null), Times.Never);
+        factory.Bus.Verify(m => m.SendAsync(It.IsAny<object>(), null, It.IsAny<CancellationToken>()), Times.Never);
     }
 }

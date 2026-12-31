@@ -45,6 +45,7 @@ public class Session
             HasExcludedIds ||
             IdentityId != null ||
             RoleId != null ||
+            TenantId != null ||
             !string.IsNullOrWhiteSpace(Application) ||
             !string.IsNullOrWhiteSpace(IdentityName) ||
             !string.IsNullOrWhiteSpace(IdentityNameMatch) ||
@@ -57,6 +58,7 @@ public class Session
         public string? IdentityNameMatch { get; private set; }
         public IEnumerable<string> Permissions => _permissions.AsReadOnly();
         public Guid? RoleId { get; private set; }
+        public Guid? TenantId { get; private set; }
         public Guid? Token { get; private set; }
         public string TokenHash { get; private set; } = string.Empty;
         public string Application { get; private set; } = string.Empty;
@@ -98,6 +100,15 @@ public class Session
         public Specification WithRoleId(Guid roleId)
         {
             RoleId = roleId;
+            return this;
+        }
+
+        /// <summary>
+        ///     Only the sessions of identities that have been added to the given tenant.
+        /// </summary>
+        public Specification WithTenantId(Guid tenantId)
+        {
+            TenantId = Guard.AgainstEmpty(tenantId);
             return this;
         }
 
@@ -148,6 +159,11 @@ public class Session
             if (RoleId.HasValue)
             {
                 parts.Add($"RoleId={RoleId.Value}");
+            }
+
+            if (TenantId.HasValue)
+            {
+                parts.Add($"TenantId={TenantId.Value}");
             }
 
             if (!string.IsNullOrWhiteSpace(Application))

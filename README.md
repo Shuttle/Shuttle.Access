@@ -238,6 +238,13 @@ A request with no session yields `401 Unauthorized`; a session without the requi
 identities and tenants — where an operation should only be performed by a caller who holds the given permission in the
 system tenant, regardless of which tenant is currently active or which permissions they hold there.
 
+In Shuttle.Access itself, a role belongs to a tenant, so renaming or removing it, and changing its permissions, is only
+possible while that tenant, or the system tenant, is active.  An identity may belong to any number of tenants, so changing
+it requires the permission in the system tenant; only its roles can be changed in the tenant to which they belong.  Reading
+follows the same boundary: outside the system tenant only the roles, and the identities that have been added to the active
+tenant, are returned, and an identity does not show its other tenants or the roles that it has there.  Likewise, only the
+active tenant itself is returned, along with the sessions of its identities and the permissions that they have in it.
+
 To check a permission on the *caller* in code, inject `ISessionContext` — it is populated during authentication and
 carries the resolved session and tenant:
 

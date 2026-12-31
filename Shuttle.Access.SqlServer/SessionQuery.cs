@@ -198,6 +198,11 @@ public class SessionQuery(AccessDbContext accessDbContext, IHashingService hashi
             queryable = queryable.Where(e => e.Identity.IdentityRoles.Any(item => item.RoleId == specification.RoleId.Value));
         }
 
+        if (specification.TenantId.HasValue)
+        {
+            queryable = queryable.Where(e => e.Identity.IdentityTenants.Any(item => item.TenantId == specification.TenantId.Value));
+        }
+
         if (!string.IsNullOrWhiteSpace(specification.IdentityName))
         {
             queryable = queryable.Where(e => e.Identity.Name == specification.IdentityName);

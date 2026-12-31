@@ -306,7 +306,7 @@ public static class SessionEndpoints
         return Results.Ok(sessionRequest.GetSessionResponse(false));
     }
 
-    private static async Task<IResult> PostSearch(ISessionContext sessionContext, ISessionQuery sessionQuery, IHashingService hashingService, [FromBody] Contracts.v1.Session.Specification model)
+    private static async Task<IResult> PostSearch(ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ISessionQuery sessionQuery, IHashingService hashingService, [FromBody] Contracts.v1.Session.Specification model, CancellationToken cancellationToken)
     {
         if (!sessionContext.IsAuthorized)
         {
@@ -315,6 +315,20 @@ public static class SessionEndpoints
 
         var specification = GetSpecification(model, hashingService);
 
-        return Results.Ok((await sessionQuery.SearchAsync(specification)).Select(session => session.Map()).ToList());
+        if (sessionContext.TenantId.Equals(accessOptions.Value.SystemTenantId))
+        {
+            return Results.Ok((await sessionQuery.SearchAsync(specification, cancellationToken)).Select(session => session.Map()).ToList());
+        }
+
+        // An identity has a single session across all of its tenants, so a caller operating in any tenant other than the
+        // system tenant only sees the sessions of the identities in that tenant, with the permissions that apply to it.
+        var sessions = (await sessionQuery.SearchAsync(specification.WithTenantId(sessionContext.TenantId), cancellationToken)).ToList();
+
+        foreach (var session in sessions)
+        {
+            session.Permissions = session.Permissions.Where(item => item.TenantId.Equals(sessionContext.TenantId)).ToList();
+        }
+
+        return Results.Ok(sessions.Select(session => session.Map()).ToList());
     }
 }

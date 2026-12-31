@@ -8,7 +8,6 @@ using Shuttle.Access.AspNetCore;
 using Shuttle.Access.Messages.v1;
 using Shuttle.Access.Query;
 using Shuttle.Access.WebApi.Contracts.v1;
-using Shuttle.Hopper;
 using RegisterPermission = Shuttle.Access.Messages.v1.RegisterPermission;
 using RegisterRole = Shuttle.Access.WebApi.Contracts.v1.RegisterRole;
 
@@ -16,20 +15,48 @@ namespace Shuttle.Access.WebApi;
 
 public static class RoleEndpoints
 {
-    private static async Task<IResult> Delete(Guid id, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    // Changing a role that belongs to a tenant other than the one the caller is currently operating in is a cross-tenant
+    // action restricted to callers operating in the system tenant.
+    private static async Task<bool> CanChangeAsync(Guid id, ISessionContext sessionContext, AccessOptions accessOptions, IRoleQuery roleQuery, CancellationToken cancellationToken)
     {
+        if (sessionContext.TenantId.Equals(accessOptions.SystemTenantId))
+        {
+            return true;
+        }
+
+        var role = await roleQuery.FindAsync(new Query.Role.Specification().AddId(id), cancellationToken);
+
+        return role != null && role.TenantId.Equals(sessionContext.TenantId);
+    }
+
+    private static async Task<IResult> Delete(Guid id, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IRoleQuery roleQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        if (!await CanChangeAsync(id, sessionContext, accessOptions.Value, roleQuery, cancellationToken))
+        {
+            return Results.Forbid();
+        }
+
         await messageDispatcher.DispatchAsync(
             () => sessionContext.Audit(new RemoveRole { Id = id }),
-            () => new Application.RemoveRole(id, sessionContext.TenantId, sessionContext.Session.IdentityName));
+            () => new Application.RemoveRole(id, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
 
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Get(Guid id, [FromServices] IRoleQuery roleQuery)
+    // Reading a role that belongs to a tenant other than the one the caller is currently operating in is also restricted to
+    // callers operating in the system tenant.
+    private static Query.Role.Specification GetReadSpecification(ISessionContext sessionContext, AccessOptions accessOptions)
     {
-        var specification = new Query.Role.Specification().AddId(id);
+        var specification = new Query.Role.Specification();
 
-        var role = (await roleQuery.SearchAsync(specification.IncludePermissions())).FirstOrDefault();
+        return sessionContext.TenantId.Equals(accessOptions.SystemTenantId) ? specification : specification.WithTenantId(sessionContext.TenantId);
+    }
+
+    private static async Task<IResult> Get(Guid id, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IRoleQuery roleQuery, CancellationToken cancellationToken)
+    {
+        var specification = GetReadSpecification(sessionContext, accessOptions.Value).AddId(id);
+
+        var role = (await roleQuery.SearchAsync(specification.IncludePermissions(), cancellationToken)).FirstOrDefault();
 
         return role != null
             ? Results.Ok(Map(role))
@@ -126,21 +153,31 @@ public static class RoleEndpoints
         return app;
     }
 
-    private static async Task<IResult> PatchName(Guid id, [FromBody] SetName message, ISessionContext sessionContext, MessageDispatcher messageDispatcher)
+    private static async Task<IResult> PatchName(Guid id, [FromBody] SetName message, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IRoleQuery roleQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
+        if (!await CanChangeAsync(id, sessionContext, accessOptions.Value, roleQuery, cancellationToken))
+        {
+            return Results.Forbid();
+        }
+
         await messageDispatcher.DispatchAsync(
             () => sessionContext.Audit(new SetRoleName
             {
                 Id = id,
                 Name = message.Name
             }),
-            () => new Application.SetRoleName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName));
+            () => new Application.SetRoleName(id, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
 
         return Results.Accepted();
     }
 
-    private static async Task<IResult> PatchPermissionStatus(Guid id, Guid permissionId, [FromBody] SetActiveStatus message, ISessionContext sessionContext, [FromServices] IPermissionQuery permissionQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    private static async Task<IResult> PatchPermissionStatus(Guid id, Guid permissionId, [FromBody] SetActiveStatus message, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IRoleQuery roleQuery, [FromServices] IPermissionQuery permissionQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
+        if (!await CanChangeAsync(id, sessionContext, accessOptions.Value, roleQuery, cancellationToken))
+        {
+            return Results.Forbid();
+        }
+
         // A permission may only be added to a role once it has been registered (and projected); otherwise the event
         // would be accepted but the role projection would defer it indefinitely, stalling every subsequent role event.
         if (message.Active && !await permissionQuery.ContainsAsync(new Query.Permission.Specification().AddId(permissionId), cancellationToken))
@@ -172,13 +209,15 @@ public static class RoleEndpoints
             message.TenantId = sessionContext.TenantId;
         }
 
-        // Registering a role for a tenant other than the one the caller is currently operating in is a cross-tenant
-        // action restricted to callers operating in the system tenant that may manage tenants there.
+        // Registering a role for the tenant that the caller is currently operating in only requires the permission to register
+        // roles.  Any other tenant is a cross-tenant action that is restricted to callers that may manage that tenant, or that
+        // are operating in the system tenant and may manage tenants there.
         var systemTenantId = accessOptions.Value.SystemTenantId;
+        var canRegister = message.TenantId.Equals(sessionContext.TenantId) && sessionContext.HasPermission(AccessPermissions.Roles.Register);
         var canManageTenant = sessionContext.Session.HasPermission(message.TenantId, AccessPermissions.Tenants.Manage) ||
                               (sessionContext.TenantId.Equals(systemTenantId) && sessionContext.Session.HasPermission(systemTenantId, AccessPermissions.Tenants.Manage));
 
-        if (!canManageTenant)
+        if (!canRegister && !canManageTenant)
         {
             return Results.Forbid();
         }
@@ -221,14 +260,14 @@ public static class RoleEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> PostDownload(List<Guid> ids, IRoleQuery roleQuery)
+    private static async Task<IResult> PostDownload(List<Guid> ids, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, IRoleQuery roleQuery, CancellationToken cancellationToken)
     {
         if (ids.Count == 0)
         {
             return Results.BadRequest();
         }
 
-        var roles = (await roleQuery.SearchAsync(new Query.Role.Specification().IncludePermissions().AddIds(ids))).ToList();
+        var roles = (await roleQuery.SearchAsync(GetReadSpecification(sessionContext, accessOptions.Value).IncludePermissions().AddIds(ids), cancellationToken)).ToList();
 
         var result = roles.Select(item => new Contracts.v1.Role
         {
@@ -246,7 +285,7 @@ public static class RoleEndpoints
         return Results.File(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(result)), "application/json", "roles.json");
     }
 
-    private static async Task<IResult> PostFile(ISessionContext sessionContext, HttpContext httpContext, MessageDispatcher messageDispatcher)
+    private static async Task<IResult> PostFile(ISessionContext sessionContext, HttpContext httpContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IPermissionQuery permissionQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         if (!sessionContext.IsAuthorized)
         {
@@ -265,48 +304,12 @@ public static class RoleEndpoints
             PropertyNameCaseInsensitive = true
         });
 
-        if (messages == null || !messages.Any())
-        {
-            return Results.BadRequest();
-        }
-
-        foreach (var message in messages)
-        {
-            var roleId = message.Id ?? Guid.NewGuid();
-
-            await messageDispatcher.DispatchAsync(
-                () => sessionContext.Audit(new Messages.v1.RegisterRole
-                {
-                    Id = roleId,
-                    Name = message.Name,
-                    TenantId = sessionContext.TenantId,
-                    Permissions = message.Permissions.Select(registerPermission => sessionContext.Audit(new RegisterPermission
-                    {
-                        Id = registerPermission.Id ?? Guid.NewGuid(),
-                        Name = registerPermission.Name,
-                        Description = registerPermission.Description,
-                        Status = registerPermission.Status
-                    })).ToList()
-                }),
-                () =>
-                {
-                    var registerRoleParticipantMessage = new Application.RegisterRole(roleId, sessionContext.TenantId, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName);
-
-                    foreach (var permission in message.Permissions)
-                    {
-                        registerRoleParticipantMessage.AddPermissionName(permission.Name);
-                    }
-
-                    return registerRoleParticipantMessage;
-                });
-        }
-
-        return Results.Accepted();
+        return await RegisterAsync(messages ?? [], sessionContext, accessOptions.Value, permissionQuery, messageDispatcher, cancellationToken);
     }
 
-    private static async Task<IResult> PostPermissionsAvailability(Guid id, [FromBody] Identifiers<Guid> identifiers, [FromServices] IRoleQuery roleQuery)
+    private static async Task<IResult> PostPermissionsAvailability(Guid id, [FromBody] Identifiers<Guid> identifiers, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IRoleQuery roleQuery, CancellationToken cancellationToken)
     {
-        var permissions = (await roleQuery.PermissionsAsync(new Query.Role.Specification().AddId(id).AddPermissionIds(identifiers.Values))).ToList();
+        var permissions = (await roleQuery.PermissionsAsync(GetReadSpecification(sessionContext, accessOptions.Value).AddId(id).AddPermissionIds(identifiers.Values), cancellationToken)).ToList();
 
         var result = from permissionId in identifiers.Values
             select new IdentifierAvailability<Guid>
@@ -351,33 +354,90 @@ public static class RoleEndpoints
         return Results.Ok((await roleQuery.SearchAsync(search)).Select(Map).ToList());
     }
 
-    private static async Task<IResult> PostUpload(List<RegisterRole> messages, ISessionContext sessionContext, [FromServices] IBus bus, MessageDispatcher messageDispatcher)
+    private static async Task<IResult> PostUpload(List<RegisterRole> messages, ISessionContext sessionContext, [FromServices] IOptions<AccessOptions> accessOptions, [FromServices] IPermissionQuery permissionQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        return await RegisterAsync(messages, sessionContext, accessOptions.Value, permissionQuery, messageDispatcher, cancellationToken);
+    }
+
+    private static async Task<IResult> RegisterAsync(List<RegisterRole> messages, ISessionContext sessionContext, AccessOptions accessOptions, IPermissionQuery permissionQuery, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
     {
         if (!messages.Any())
         {
             return Results.BadRequest();
         }
 
+        var registerPermissions = messages.SelectMany(item => item.Permissions).DistinctBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (registerPermissions.Count > 0)
+        {
+            var specification = new Query.Permission.Specification();
+
+            registerPermissions.ForEach(item => specification.AddName(item.Name));
+
+            var names = (await permissionQuery.SearchAsync(specification, cancellationToken)).Select(item => item.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            registerPermissions.RemoveAll(item => names.Contains(item.Name));
+        }
+
+        // Permissions are shared by all tenants, so registering the missing ones requires the same permission, in the system
+        // tenant, as registering them directly.
+        if (registerPermissions.Count > 0 && !sessionContext.Session.HasPermission(accessOptions.SystemTenantId, AccessPermissions.Permissions.Register))
+        {
+            return Results.BadRequest($"Could not find the following permissions: {string.Join(", ", registerPermissions.Select(item => $"'{item.Name}'"))}.");
+        }
+
+        foreach (var registerPermission in registerPermissions)
+        {
+            var id = registerPermission.Id ?? Guid.NewGuid();
+
+            await messageDispatcher.DispatchAsync(
+                () => sessionContext.Audit(new RegisterPermission
+                {
+                    Id = id,
+                    Name = registerPermission.Name,
+                    Description = registerPermission.Description,
+                    Status = registerPermission.Status
+                }),
+                () => new Application.RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName), cancellationToken);
+        }
+
         foreach (var message in messages)
         {
-            foreach (var registerPermission in message.Permissions)
-            {
-                var id = registerPermission.Id ?? Guid.NewGuid();
-
-                await messageDispatcher.DispatchAsync(
-                    () => sessionContext.Audit(new RegisterPermission
-                    {
-                        Id = id,
-                        Name = registerPermission.Name,
-                        Description = registerPermission.Description,
-                        Status = registerPermission.Status
-                    }),
-                    () => new Application.RegisterPermission(id, registerPermission.Name, registerPermission.Description, (PermissionStatus)registerPermission.Status, sessionContext.TenantId, sessionContext.Session.IdentityName));
-            }
-
-            await bus.SendAsync(message);
+            await RegisterAsync(message, sessionContext, messageDispatcher, cancellationToken);
         }
 
         return Results.Accepted();
+    }
+
+    // The role is always registered in the tenant that the caller is currently operating in, whatever the uploaded role states.
+    private static async Task RegisterAsync(RegisterRole message, ISessionContext sessionContext, MessageDispatcher messageDispatcher, CancellationToken cancellationToken)
+    {
+        var roleId = message.Id ?? Guid.NewGuid();
+
+        await messageDispatcher.DispatchAsync(
+            () => sessionContext.Audit(new Messages.v1.RegisterRole
+            {
+                Id = roleId,
+                Name = message.Name,
+                TenantId = sessionContext.TenantId,
+                Permissions = message.Permissions.Select(registerPermission => sessionContext.Audit(new RegisterPermission
+                {
+                    Id = registerPermission.Id ?? Guid.NewGuid(),
+                    Name = registerPermission.Name,
+                    Description = registerPermission.Description,
+                    Status = registerPermission.Status
+                })).ToList()
+            }),
+            () =>
+            {
+                var registerRoleParticipantMessage = new Application.RegisterRole(roleId, sessionContext.TenantId, message.Name, sessionContext.TenantId, sessionContext.Session.IdentityName);
+
+                foreach (var permission in message.Permissions)
+                {
+                    registerRoleParticipantMessage.AddPermissionName(permission.Name);
+                }
+
+                return registerRoleParticipantMessage;
+            }, cancellationToken);
     }
 }

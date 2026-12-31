@@ -1,10 +1,11 @@
+using Microsoft.Extensions.Options;
 using Shuttle.Mediator;
 using Shuttle.Recall;
 using Shuttle.Recall.SqlServer.Storage;
 
 namespace Shuttle.Access.Application;
 
-public class RegisterRoleParticipant(IEventStore eventStore, IIdKeyRepository idKeyRepository, IPermissionQuery permissionQuery, ITenantQuery tenantQuery) : IParticipant<RegisterRole>
+public class RegisterRoleParticipant(IOptions<AccessOptions> accessOptions, IEventStore eventStore, IIdKeyRepository idKeyRepository, IPermissionQuery permissionQuery, ITenantQuery tenantQuery) : IParticipant<RegisterRole>
 {
     private static readonly TimeSpan PermissionResolutionTimeout = TimeSpan.FromSeconds(25);
 
@@ -43,6 +44,19 @@ public class RegisterRoleParticipant(IEventStore eventStore, IIdKeyRepository id
             }
         }
 
+        var stream = await eventStore.GetAsync(message.Id, cancellationToken);
+        var aggregate = stream.Get<Role>();
+        var isRegistered = !string.IsNullOrWhiteSpace(aggregate.Name);
+
+        // a role that was registered before roles belonged to a tenant is projected to the system tenant
+        var tenantId = aggregate.TenantId.Equals(Guid.Empty) ? accessOptions.Value.SystemTenantId : aggregate.TenantId;
+
+        // the id may be supplied by the caller, who may not add permissions to the role of another tenant
+        if (isRegistered && !tenantId.Equals(message.TenantId))
+        {
+            throw new ApplicationException($"The role with id '{message.Id}' does not belong to the tenant with id '{message.TenantId}'.");
+        }
+
         var key = Role.Key(message.Name, message.TenantId);
         var id = await idKeyRepository.FindAsync(key, cancellationToken);
 
@@ -58,10 +72,7 @@ public class RegisterRoleParticipant(IEventStore eventStore, IIdKeyRepository id
             }
         }
 
-        var stream = (await eventStore.GetAsync(message.Id, cancellationToken));
-        var aggregate = stream.Get<Role>();
-
-        if (string.IsNullOrWhiteSpace(aggregate.Name))
+        if (!isRegistered)
         {
             stream.Add(aggregate.Register(message.TenantId, message.Name));
         }

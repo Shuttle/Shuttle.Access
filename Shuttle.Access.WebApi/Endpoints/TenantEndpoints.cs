@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using Asp.Versioning.Builder;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Shuttle.Access.AspNetCore;
 using Shuttle.Access.Messages.v1;
 using Shuttle.Access.WebApi.Contracts.v1;
@@ -20,11 +21,18 @@ public static class TenantEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Get(Guid id, ITenantQuery tenantQuery)
+    // Only a caller operating in the system tenant sees every tenant; any other caller only sees the tenant it is
+    // currently operating in.
+    private static async Task<IResult> Get(Guid id, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantQuery tenantQuery, CancellationToken cancellationToken)
     {
+        if (!sessionContext.TenantId.Equals(accessOptions.Value.SystemTenantId) && !sessionContext.TenantId.Equals(id))
+        {
+            return Results.BadRequest();
+        }
+
         var specification = new Query.Tenant.Specification().AddId(id);
 
-        var tenant = (await tenantQuery.SearchAsync(specification)).SingleOrDefault();
+        var tenant = (await tenantQuery.SearchAsync(specification, cancellationToken)).SingleOrDefault();
 
         return tenant != null
             ? Results.Ok(Map(tenant))
@@ -122,7 +130,7 @@ public static class TenantEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Search([FromBody] Contracts.v1.Tenant.Specification specification, ITenantQuery tenantQuery)
+    private static async Task<IResult> Search([FromBody] Contracts.v1.Tenant.Specification specification, ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, ITenantQuery tenantQuery, CancellationToken cancellationToken)
     {
         var search = new Query.Tenant.Specification();
 
@@ -131,6 +139,11 @@ public static class TenantEndpoints
             search.WithNameMatch(specification.NameMatch);
         }
 
-        return Results.Ok((await tenantQuery.SearchAsync(search)).Select(Map).ToList());
+        if (!sessionContext.TenantId.Equals(accessOptions.Value.SystemTenantId))
+        {
+            search.AddId(sessionContext.TenantId);
+        }
+
+        return Results.Ok((await tenantQuery.SearchAsync(search, cancellationToken)).Select(Map).ToList());
     }
 }

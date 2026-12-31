@@ -102,7 +102,7 @@ public static class AuthenticatorEndpoints
             .WithTags("Authenticators")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Manage);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         return app;
     }

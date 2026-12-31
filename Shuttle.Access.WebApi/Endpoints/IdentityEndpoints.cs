@@ -74,7 +74,27 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> Get(ISessionContext sessionContext, IIdentityQuery identityQuery, Guid id)
+    // An identity may belong to many tenants, so only a caller operating in the system tenant sees all of them; any other
+    // caller only sees the identities of the tenant it is currently operating in, without what they have in other tenants.
+    private static async Task<IEnumerable<Query.Identity>> SearchAsync(Query.Identity.Specification specification, ISessionContext sessionContext, AccessOptions accessOptions, IIdentityQuery identityQuery, CancellationToken cancellationToken)
+    {
+        if (sessionContext.TenantId.Equals(accessOptions.SystemTenantId))
+        {
+            return await identityQuery.SearchAsync(specification, cancellationToken);
+        }
+
+        var identities = (await identityQuery.SearchAsync(specification.WithTenantId(sessionContext.TenantId), cancellationToken)).ToList();
+
+        foreach (var identity in identities)
+        {
+            identity.Roles = identity.Roles.Where(item => item.TenantId.Equals(sessionContext.TenantId)).ToList();
+            identity.Tenants = identity.Tenants.Where(item => item.Id.Equals(sessionContext.TenantId)).ToList();
+        }
+
+        return identities;
+    }
+
+    private static async Task<IResult> Get(ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IIdentityQuery identityQuery, Guid id, CancellationToken cancellationToken)
     {
         if (!sessionContext.IsAuthorized)
         {
@@ -83,7 +103,7 @@ public static class IdentityEndpoints
 
         var specification = new Query.Identity.Specification().IncludeAlternateNames().IncludeExternalLogins().IncludeTenants().IncludeRoles().IncludePermissions().AddId(id);
 
-        var identity = (await identityQuery.SearchAsync(specification)).SingleOrDefault();
+        var identity = (await SearchAsync(specification, sessionContext, accessOptions.Value, identityQuery, cancellationToken)).SingleOrDefault();
 
         return identity != null
             ? Results.Ok(identity)
@@ -246,7 +266,7 @@ public static class IdentityEndpoints
             .WithTags("Identities")
             .WithApiVersionSet(versionSet)
             .MapToApiVersion(apiVersion1)
-            .RequirePermission(AccessPermissions.Identities.Manage);
+            .RequireSystemPermission(AccessPermissions.Identities.Manage);
 
         app.MapPost("/v{version:apiVersion}/identities/", Post)
             .WithTags("Identities")
@@ -537,19 +557,26 @@ public static class IdentityEndpoints
         return Results.Accepted();
     }
 
-    private static async Task<IResult> PostRoleAvailability(ISessionContext sessionContext, IIdentityQuery identityQuery, Guid id, [FromBody] Identifiers<Guid> identifiers)
+    private static async Task<IResult> PostRoleAvailability(ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IIdentityQuery identityQuery, Guid id, [FromBody] Identifiers<Guid> identifiers, CancellationToken cancellationToken)
     {
         if (!sessionContext.IsAuthorized)
         {
             return Results.Unauthorized();
         }
 
-        var roles = (await identityQuery.RoleIdsAsync(new Query.Identity.Specification().AddId(id))).ToList();
+        var specification = new Query.Identity.Specification().AddId(id);
+
+        if (!sessionContext.TenantId.Equals(accessOptions.Value.SystemTenantId))
+        {
+            specification.WithTenantId(sessionContext.TenantId);
+        }
+
+        var roles = (await identityQuery.RoleIdsAsync(specification, cancellationToken)).ToList();
 
         return Results.Ok(from roleId in identifiers.Values select new IdentifierAvailability<Guid> { Id = roleId, Active = roles.Any(item => item.Equals(roleId)) });
     }
 
-    private static async Task<IResult> PostSearch(IIdentityQuery identityQuery, [FromBody] Contracts.v1.Identity.Specification specification)
+    private static async Task<IResult> PostSearch(ISessionContext sessionContext, IOptions<AccessOptions> accessOptions, IIdentityQuery identityQuery, [FromBody] Contracts.v1.Identity.Specification specification, CancellationToken cancellationToken)
     {
         var search = new Query.Identity.Specification().AddIds(specification.Ids);
 
@@ -593,7 +620,7 @@ public static class IdentityEndpoints
             search.IncludeTenants();
         }
 
-        return Results.Ok((await identityQuery.SearchAsync(search)).Select(Map).ToList());
+        return Results.Ok((await SearchAsync(search, sessionContext, accessOptions.Value, identityQuery, cancellationToken)).Select(Map).ToList());
     }
 
     private static async Task<IResult> PostTenantAvailability(Guid id, [FromBody] Identifiers<Guid> identifiers, IIdentityQuery identityQuery)
